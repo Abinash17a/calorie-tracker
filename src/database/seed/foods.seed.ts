@@ -1,0 +1,133 @@
+export interface SeedFood {
+  id: string;
+  name: string;
+  category: string;
+  preparation_type: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+}
+
+export const INITIAL_FOODS: SeedFood[] = [
+  {
+    id: "food-white-rice-cooked",
+    name: "White Rice",
+    category: "Rice & Grains",
+    preparation_type: "Cooked",
+    calories: 130,
+    protein: 2.7,
+    carbs: 28.2,
+    fat: 0.3,
+  },
+  {
+    id: "food-brown-rice-cooked",
+    name: "Brown Rice",
+    category: "Rice & Grains",
+    preparation_type: "Cooked",
+    calories: 123,
+    protein: 2.7,
+    carbs: 25.6,
+    fat: 1,
+  },
+  {
+    id: "food-oats-dry",
+    name: "Oats",
+    category: "Rice & Grains",
+    preparation_type: "Dry",
+    calories: 389,
+    protein: 16.9,
+    carbs: 66.3,
+    fat: 6.9,
+  },
+  {
+    id: "food-banana",
+    name: "Banana",
+    category: "Fruits",
+    preparation_type: "Raw",
+    calories: 89,
+    protein: 1.1,
+    carbs: 22.8,
+    fat: 0.3,
+  },
+  {
+    id: "food-apple",
+    name: "Apple",
+    category: "Fruits",
+    preparation_type: "Raw",
+    calories: 52,
+    protein: 0.3,
+    carbs: 13.8,
+    fat: 0.2,
+  },
+  {
+    id: "food-whole-egg",
+    name: "Whole Egg",
+    category: "Eggs",
+    preparation_type: "Raw",
+    calories: 143,
+    protein: 12.6,
+    carbs: 0.7,
+    fat: 9.5,
+  },
+  {
+    id: "food-milk-whole",
+    name: "Whole Milk",
+    category: "Dairy",
+    preparation_type: "Liquid",
+    calories: 61,
+    protein: 3.2,
+    carbs: 4.8,
+    fat: 3.3,
+  },
+  {
+    id: "food-paneer",
+    name: "Paneer",
+    category: "Dairy",
+    preparation_type: "Fresh",
+    calories: 265,
+    protein: 18.3,
+    carbs: 1.2,
+    fat: 20.8,
+  },
+  {
+    id: "food-lentils-cooked",
+    name: "Lentils",
+    category: "Pulses",
+    preparation_type: "Cooked",
+    calories: 116,
+    protein: 9,
+    carbs: 20.1,
+    fat: 0.4,
+  },
+  {
+    id: "food-chickpeas-cooked",
+    name: "Chickpeas",
+    category: "Pulses",
+    preparation_type: "Cooked",
+    calories: 164,
+    protein: 8.9,
+    carbs: 27.4,
+    fat: 2.6,
+  },
+  {
+    id: "food-chicken-breast-cooked",
+    name: "Chicken Breast",
+    category: "Meat & Fish",
+    preparation_type: "Cooked",
+    calories: 165,
+    protein: 31,
+    carbs: 0,
+    fat: 3.6,
+  },
+  {
+    id: "food-potato-boiled",
+    name: "Potato",
+    category: "Vegetables",
+    preparation_type: "Boiled",
+    calories: 87,
+    protein: 1.9,
+    carbs: 20.1,
+    fat: 0.1,
+  },
+];

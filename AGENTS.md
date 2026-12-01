@@ -39,3 +39,11 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## Documentation & Change Log (`FLOW_AND_CHANGES.md`)
+
+- Maintain [FLOW_AND_CHANGES.md](./FLOW_AND_CHANGES.md) as the living reference for app architecture, navigation/data flows, and verified changes.
+- **After every code change is complete and verified working** (including `npx expo lint` and `npx tsc --noEmit`), update `FLOW_AND_CHANGES.md`:
+  - Update the flow diagram, screen/navigation flow, database/data flow, and folder map if any architecture or behavior changed.
+  - Append a dated entry to **Verified Changes Log** summarizing what changed, which files were touched, and how the flow works.
+- Only update `FLOW_AND_CHANGES.md` once the implementation is finished and verified working — never log unfinished or broken work.
