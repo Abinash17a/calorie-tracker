@@ -15,7 +15,7 @@ export interface CreateMealEntryInput {
 }
 
 export class MealRepository {
-  constructor(private readonly db: SQLiteDatabase) {}
+  constructor(private readonly db: SQLiteDatabase) { }
 
   async addMealEntry(input: CreateMealEntryInput): Promise<string> {
     const now = new Date().toISOString();

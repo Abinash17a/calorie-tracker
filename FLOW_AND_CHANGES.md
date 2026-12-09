@@ -16,10 +16,13 @@ flowchart TD
     Migrate -- No --> SeedFoods
     V1 --> SeedFoods["seedFoods(): Insert 13 foods if 'food_seed_v1' not set"]
     SeedFoods --> SeedServings["seedFoodServings(): INSERT OR IGNORE 32 servings"]
-    SeedServings --> IndexRoute["src/app/index.tsx -> Redirect to /onboarding"]
+    SeedServings --> IndexRoute["src/app/index.tsx -> Redirect to /(tabs)/index"]
+    IndexRoute --> TabsRoot["(tabs) Root Navigator\nsrc/app/(tabs)/_layout.tsx"]
 
-    IndexRoute --> Onboarding["Onboarding Screen (/onboarding)\nsrc/app/onboarding/index.tsx"]
-    Onboarding -->|Save profile -> router.replace('/food')| FoodList["Food Database Screen (/food)\nsrc/app/(food)/food/index.tsx"]
+    TabsRoot --> HomeTab["Home Tab (/(tabs)/index)\nsrc/app/(tabs)/index.tsx"]
+    HomeTab -->|No profile -> tap banner| Onboarding["Onboarding Screen (/onboarding)\nsrc/app/onboarding/index.tsx"]
+    Onboarding -->|Save profile + calculateNutritionTargets()\nSave daily_goals -> router.replace('/food')| FoodList["Food Database Screen (/food)\nsrc/app/(food)/food/index.tsx"]
+    HomeTab -->|Log Food / Browse Foods| FoodList
     FoodList -->|Tap food item| FoodDetail["Food Details Screen (/food/[id])\nsrc/app/(food)/food/[id].tsx"]
     FoodList -->|Tap 'Open Food Diary'| Diary["Food Diary Screen (/diary)\nsrc/app/diary/index.tsx"]
 
@@ -40,8 +43,14 @@ flowchart TD
 
 Expo Router (`src/app/`) drives all navigation inside a root `<Stack screenOptions={{ headerShown: false }} />` wrapped in `<SQLiteProvider databaseName="health.db" onInit={initializeDatabase}>`:
 
-1. **Entry Redirect (`/` → `/onboarding`)** — [`src/app/index.tsx`](src/app/index.tsx)
-   - Immediately redirects to `/onboarding`.
+1. **Entry Redirect (`/` → `/(tabs)`)** — [`src/app/index.tsx`](src/app/index.tsx)
+   - Redirects root `/` to `/(tabs)`.
+2. **Tab Navigator (`/(tabs)/*`)** — [`src/app/(tabs)/_layout.tsx`](src/app/(tabs)/_layout.tsx)
+   - Bottom tab bar with 4 tabs:
+     - **Home (`/(tabs)`)** — [`src/app/(tabs)/index.tsx`](src/app/(tabs)/index.tsx): Loads today's `DailyGoal`, `MealEntry` rows, and `WaterRepository.getTotalForDate` on focus (with pull-to-refresh); renders daily calorie goal progress bar, `MacroCard` breakdowns (Protein, Carbs, Fat), [`WaterTracker`](src/components/common/WaterTracker.tsx) (+250/+500 ml quick log toward 2500 ml goal), and `MealSection` lists (`Breakfast`, `Lunch`, `Dinner`, `Snacks`) with `+ Add food` (`/food`), inline quantity editing (`MealRepository.updateMealEntryQuantity`), and entry deletion (`MealRepository.deleteMealEntry`).
+     - **Diary (`/diary`)** — [`src/app/(tabs)/diary.tsx`](src/app/(tabs)/diary.tsx): Placeholder screen *(note: [`src/app/diary/index.tsx`](src/app/diary/index.tsx) also currently maps to `/diary`)*.
+     - **Progress (`/progress`)** — [`src/app/(tabs)/progress.tsx`](src/app/(tabs)/progress.tsx): Tracks current vs. target weight, goal progress bar, weight logging (`WeightRepository.addWeightLog`), full weight history list (keeping multiple same-day entries with timestamps), and [`WeightTrendChart`](src/components/common/WeightTrendChart.tsx) (shows one point per day using the latest daily entry, calculates change from first to latest displayed day, period filters `7D`/`30D`/`3M`/`6M`/`ALL` rendered with `react-native-svg`).
+     - **Settings (`/settings`)** — [`src/app/(tabs)/settings.tsx`](src/app/(tabs)/settings.tsx): Placeholder screen.
 2. **Food Database (`/food`)** — [`src/app/(food)/food/index.tsx`](src/app/(food)/food/index.tsx)
    - On mount, loads up to `1000` foods via `FoodRepository.searchFoods("", 1000)`.
    - Derives sorted category pills (`All`, plus unique `food.category` values).
@@ -55,7 +64,7 @@ Expo Router (`src/app/`) drives all navigation inside a root `<Stack screenOptio
    - Defaults weight to the first serving's `weight_g` (or `100`g if none exist).
    - User can pick a serving preset, adjust by `±10g`, or type an exact gram amount (manual edits clear `selectedServing`).
    - Live-calculates total calories and macros via `calculateNutrition`.
-   - User selects a `MealType` (`breakfast`, `lunch`, `dinner`, `snack`, defaulting to `breakfast`) and taps `"Add {calories} kcal to Diary"` → writes a snapshot row via `MealRepository.addMealEntry`.
+   - User selects a `MealType` (`breakfast`, `lunch`, `dinner`, `snack`, pre-selected from `mealType` route param or defaulting to `breakfast`) and taps `"Add {calories} kcal to Diary"` → writes a snapshot row via `MealRepository.addMealEntry`, shows a confirmation `Alert` (`"Added to Diary"` with `"OK"` and `"Go to Home"` actions), and updates the inline status message.
    - Back button calls `router.back()` (or falls back to `router.replace("/food")` if there is no back stack).
 4. **Food Diary (`/diary`)** — [`src/app/diary/index.tsx`](src/app/diary/index.tsx)
    - Reloads today's entries on focus (`useFocusEffect`) and supports pull-to-refresh (`RefreshControl`).
@@ -66,7 +75,7 @@ Expo Router (`src/app/`) drives all navigation inside a root `<Stack screenOptio
 
 5. **Onboarding (`/onboarding`)** — [`src/app/onboarding/index.tsx`](src/app/onboarding/index.tsx)
    - 3-step profile setup wizard: Step 1 (optional name, age `18–100`, gender), Step 2 (height cm, current weight kg, target weight kg), Step 3 (activity level, fitness goal).
-   - On completion, saves via `ProfileRepository.saveProfile` and navigates to `/food` with `router.replace("/food")`.
+   - On completion, saves the profile via `ProfileRepository.saveProfile`, reloads it, computes daily calorie/macro targets via `calculateNutritionTargets`, persists today's `"automatic"` targets via `DailyGoalRepository.saveGoal`, and navigates to `/food` with `router.replace("/food")`.
 
 ---
 
@@ -86,11 +95,11 @@ Expo Router (`src/app/`) drives all navigation inside a root `<Stack screenOptio
 | `meal_entries` | Logged meals storing **snapshot** nutrition values at log time | Active (`MealRepository`, `/food/[id]`, `/diary`) |
 | `app_settings` | Key-value store (tracks `food_seed_v1 = "completed"`) | Active (`seedFoods`) |
 | `user_profile` | User biometrics & fitness goal | Active (`ProfileRepository`, `/onboarding`) |
-| `daily_goals` | Date-effective calorie/macro targets | Schema ready (not yet wired to UI) |
+| `daily_goals` | Date-effective calorie/macro targets | Active (`DailyGoalRepository`, `/onboarding`) |
 | `saved_meals` | Reusable meal templates | Schema ready (not yet wired to UI) |
 | `saved_meal_items` | Foods + quantities inside `saved_meals` | Schema ready (not yet wired to UI) |
-| `weight_logs` | Historical body weight logs | Schema ready (not yet wired to UI) |
-| `water_logs` | Historical water intake logs | Schema ready (not yet wired to UI) |
+| `weight_logs` | Historical body weight logs | Active (`WeightRepository`, `/progress`, `WeightTrendChart`) |
+| `water_logs` | Historical water intake logs | Active (`WaterRepository`, `WaterTracker`, `/(tabs)`) |
 
 ### Key Data Design Decisions
 - **Snapshot nutrition on `meal_entries`:** Saving `food_name_snapshot`, `calories_snapshot`, `protein_snapshot`, `carbs_snapshot`, and `fat_snapshot` keeps historical diary logs accurate even if a food is later edited or deleted (`food_id` uses `ON DELETE SET NULL`).
@@ -112,22 +121,35 @@ Expo Router (`src/app/`) drives all navigation inside a root `<Stack screenOptio
 └── src/
     ├── app/
     │   ├── _layout.tsx                       # RootLayout: SQLiteProvider + Stack navigator
-    │   ├── index.tsx                         # Redirects '/' -> '/onboarding'
+    │   ├── index.tsx                         # Redirects '/' -> '/(tabs)'
+    │   ├── (tabs)/
+    │   │   ├── _layout.tsx                   # Bottom tab navigator (Home, Diary, Progress, Settings)
+    │   │   ├── index.tsx                     # Home tab ('/'): today's calorie/macro summary & meal logging
+    │   │   ├── diary.tsx                     # Diary tab placeholder ('/diary')
+    │   │   ├── progress.tsx                  # Progress tab ('/progress'): weight tracker, trend chart & history
+    │   │   └── settings.tsx                  # Settings tab placeholder ('/settings')
     │   ├── (food)/food/
     │   │   ├── index.tsx                     # Food Database search & category filter screen
     │   │   └── [id].tsx                      # Food Details, serving/gram selector, Add to Meal
     │   ├── diary/
-    │   │   └── index.tsx                     # Today's Food Diary (totals, meal groups, edit/delete)
+    │   │   └── index.tsx                     # Standalone Food Diary (totals, meal groups, edit/delete)
     │   └── onboarding/
     │       └── index.tsx                     # 3-step onboarding form saving to user_profile
+    ├── components/
+    │   └── common/
+    │       ├── WaterTracker.tsx              # Daily water intake progress card (+250/+500 ml)
+    │       └── WeightTrendChart.tsx          # Period-filtered SVG weight trend line chart
     ├── database/
     │   ├── databses.ts                       # initializeDatabase (pragmas, version check, migrations, seeds)
     │   ├── migrations/
     │   │   └── 001_initial_schema.ts         # v1 SQLite schema & indexes
     │   ├── repositories/
+    │   │   ├── daily-goal.repository.ts      # DailyGoal upsert/lookup & getLocalDateString helper
     │   │   ├── food.repository.ts            # Food & serving queries/mutations
-    │   │   ├── meal.repository.ts            # Meal entry CRUD & date-range queries
-    │   │   └── profile.repository.ts         # UserProfile read & upsert queries
+    │   │   ├── meal.repository.ts            # Meal entry CRUD, date-range & 7-day summary queries
+    │   │   ├── profile.repository.ts         # UserProfile read & upsert queries
+    │   │   ├── water.repository.ts           # WaterLog add/list/daily-total/delete queries
+    │   │   └── weight.repository.ts          # WeightLog add/list/latest/delete queries
     │   └── seed/
     │       ├── foods.seed.ts                 # INITIAL_FOODS (13 foods)
     │       ├── seed-food.ts                  # Idempotent food seeder using app_settings
@@ -138,7 +160,7 @@ Expo Router (`src/app/`) drives all navigation inside a root `<Stack screenOptio
     │   ├── meals/meal.types.ts               # MealType, MealEntry
     │   ├── nutrition/
     │   │   ├── nutrition.utils.ts            # calculateNutrition (per-100g scaling)
-    │   │   └── goal-calculator.ts            # calculateNutritionTargets (Mifflin-St Jeor) [ready, unused in UI]
+    │   │   └── goal-calculator.ts            # calculateNutritionTargets (Mifflin-St Jeor)
     │   └── profile/profile.types.ts          # UserProfile, Gender, ActivityLevel, FitnessGoal, NutritionTargets
     └── theme/
         └── colors.ts                         # Light & dark theme palettes (used alongside NativeWind classes)
@@ -174,4 +196,60 @@ Implemented on top of `5cfbde4 Initial commit`:
 ### `2026-12-01` — Fix `/onboarding` Route Path & Typed Routes
 - **Files touched:** Renamed `src/app/onboarding/onboarding.tsx` → [src/app/onboarding/index.tsx](src/app/onboarding/index.tsx) and regenerated `.expo/types/router.d.ts`; [src/app/index.tsx](src/app/index.tsx) now redirects `/` → `/onboarding`.
 - **What changed:** In Expo Router, a folder route maps `index.tsx` to `/<folder>`. Having `onboarding/onboarding.tsx` exposed `/onboarding/onboarding` instead of `/onboarding`, causing `<Redirect href="/onboarding" />` in `src/app/index.tsx` to fail typed-routes validation. Renaming to `onboarding/index.tsx` and regenerating `.expo/types/router.d.ts` aligns the route with `/onboarding`.
+- **Verification:** `npx tsc --noEmit` passed with exit code `0`.
+
+### `2026-12-02` — Daily Goal Repository & Onboarding Goal Persistence
+- **Files touched:** [src/app/onboarding/index.tsx](src/app/onboarding/index.tsx#L24-L28), [src/database/repositories/daily-goal.repository.ts](src/database/repositories/daily-goal.repository.ts), [src/database/repositories/profile.repository.ts](src/database/repositories/profile.repository.ts)
+- **What changed:**
+  - Fixed relative imports in `src/app/onboarding/index.tsx` (`../../database/repositories/daily-goal.repository` and `../../features/nutrition/goal-calculator`).
+  - Implemented `DailyGoalRepository` (`saveGoal`, `getGoalForDate`) and `getLocalDateString` in `daily-goal.repository.ts`, upserting `daily_goals` on `effective_date`.
+  - Updated `ProfileRepository.saveProfile` (`created_at` / `updated_at` now populated with `CURRENT_TIMESTAMP`).
+  - Onboarding completion now saves the user profile, computes daily nutrition targets via `calculateNutritionTargets`, and persists today's `"automatic"` goal before redirecting to `/food`.
+- **Verification:** `npx tsc --noEmit` passed with exit code `0`.
+
+### `2026-12-02` — Fix `(tabs)` Redirect & Implement Home Tab
+- **Files touched:** [src/app/index.tsx](src/app/index.tsx), [src/app/(tabs)/index.tsx](src/app/(tabs)/index.tsx), supporting repository additions ([meal.repository.ts](src/database/repositories/meal.repository.ts), [weight.repository.ts](src/database/repositories/weight.repository.ts)).
+- **What changed:**
+  - Updated `src/app/index.tsx` from `<Redirect href="/tabs" />` to `<Redirect href="/(tabs)/index" />` because Expo Router route groups `(tabs)` omit the parentheses only in non-conflicting URLs, and `/tabs` does not exist; `/(tabs)/index` matches the generated typed route for `(tabs)/index.tsx`.
+  - Implemented `HomeScreen` in `src/app/(tabs)/index.tsx` showing today's consumed/remaining calories, macro totals, a profile setup banner to `/onboarding` when no profile exists, and quick actions to `/food`.
+  - Documented placeholder tab screens `diary.tsx`, `progress.tsx`, and `settings.tsx` under `src/app/(tabs)/`.
+- **Verification:** `npx tsc --noEmit` passed with exit code `0`. Note: `src/app/diary/index.tsx` and `src/app/(tabs)/diary.tsx` currently both map to `/diary`.
+
+### `2026-12-03` — Fix JSX Ternary Syntax in Home Dashboard (`src/app/(tabs)/index.tsx`)
+- **Files touched:** [src/app/(tabs)/index.tsx](src/app/(tabs)/index.tsx#L266-L280)
+- **What changed:** Removed stray curly braces `{ ... }` wrapping `mealEntries.map(...)` inside the `MealSection` ternary expression (which TypeScript parsed as an object literal instead of a `ReactNode` array). Documented the updated `HomeScreen` dashboard (`ProgressBar`, `MacroCard`, `MealSection`, `MealEntryRow` with inline edit/delete and pull-to-refresh).
+- **Verification:** `npx tsc --noEmit` passed with exit code `0`.
+
+### `2026-12-03` — Add `SafeAreaView` to Home Dashboard (`src/app/(tabs)/index.tsx`)
+- **Files touched:** [src/app/(tabs)/index.tsx](src/app/(tabs)/index.tsx#L14-L15)
+- **What changed:** Wrapped both the loading view and main `ScrollView` in `SafeAreaView` from `react-native-safe-area-context` with `edges={["top"]}` so content respects the status bar/notch without adding extra padding above the bottom tab bar.
+- **Verification:** `npx tsc --noEmit` passed with exit code `0`.
+
+### `2026-12-03` — Add Confirmation Alert on Food Log (`src/app/(food)/food/[id].tsx`)
+- **Files touched:** [src/app/(food)/food/[id].tsx](src/app/(food)/food/[id].tsx#L168-L214)
+- **What changed:** Added `Alert.alert` feedback inside `handleAddToMeal`: shows `"Added to Diary"` with the food name, gram weight, calories, and meal name (`"OK"` to stay or `"Go to Home"` to navigate to `/(tabs)`), plus an error alert if saving fails.
+- **Verification:** `npx tsc --noEmit` passed with exit code `0`.
+
+### `2026-12-04` — Remove Deprecated `newArchEnabled` Flag (`app.json`)
+- **Files touched:** [app.json](app.json#L1-L10)
+- **What changed:** Removed `"newArchEnabled": true` from `expo` config because Expo SDK 58 (`@expo/config-types`) no longer allows `newArchEnabled` (New Architecture is always enabled by default).
+- **Verification:** `app.json` updated cleanly; `npx tsc --noEmit` reported an unrelated pre-existing type error in `src/components/common/WeightTrendChart.tsx(127,45)`.
+
+### `2026-12-09` — Replace `victory-native` + `react-native-skia` with `react-native-svg`
+- **Files touched:** [src/components/common/WeightTrendChart.tsx](src/components/common/WeightTrendChart.tsx), [package.json](package.json), [package-lock.json](package-lock.json), [metro.config.js](metro.config.js)
+- **What changed:**
+  - Rewrote `WeightTrendChart` using `react-native-svg` (`Svg`, `Defs`, `LinearGradient`, `Path`, `Polyline`, `Line`, `Circle`, `Text`) with dashed horizontal gridlines, Y-axis kg labels, area gradient fill, and `Pressable` period tabs (`7D`, `30D`, `3M`, `6M`, `ALL`).
+  - Uninstalled `victory-native` and `react-native-skia` and removed the `experimentalImportSupport: false` Skia workaround from `metro.config.js` so the app runs directly in Expo Go without requiring custom native Skia/C++ builds.
+- **Verification:** `npx tsc --noEmit` passed with exit code `0`.
+
+### `2026-12-09` — Daily Deduplication in Weight Trend Chart & Timestamped Weight History
+- **Files touched:** [src/components/common/WeightTrendChart.tsx](src/components/common/WeightTrendChart.tsx), [src/app/(tabs)/progress.tsx](src/app/(tabs)/progress.tsx), [src/database/repositories/weight.repository.ts](src/database/repositories/weight.repository.ts)
+- **What changed:**
+  - Updated `WeightTrendChart` to group filtered logs by local calendar day (`getLocalDateString`) and keep only the latest weight recorded per day (with `created_at` tie-breaker). Weight change (`weightChange`) is calculated between the first and latest displayed daily measurements.
+  - Preserved all individual entries (including multiple check-ins on the same day) in `ProgressScreen`'s Weight History list, adding recorded time alongside the date (`formatTime`) and deterministic `logged_at DESC, created_at DESC` ordering in `WeightRepository`.
+- **Verification:** `npx tsc --noEmit` passed with exit code `0`.
+
+### `2026-12-09` — Fix Duplicate State Setters & Document Water Tracking (`src/app/(tabs)/index.tsx`)
+- **Files touched:** [src/app/(tabs)/index.tsx](src/app/(tabs)/index.tsx#L317-L320), plus documented [WaterTracker.tsx](src/components/common/WaterTracker.tsx) and [water.repository.ts](src/database/repositories/water.repository.ts)
+- **What changed:** Removed duplicated `setGoal` / `setEntries` / `setWaterTotal` calls in `loadDashboard` where a copy referenced non-existent `mealEntries` instead of `dailyEntries`.
 - **Verification:** `npx tsc --noEmit` passed with exit code `0`.

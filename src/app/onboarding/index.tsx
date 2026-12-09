@@ -15,13 +15,17 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import {
+    DailyGoalRepository,
+    getLocalDateString,
+} from "../../database/repositories/daily-goal.repository";
 import { ProfileRepository } from "../../database/repositories/profile.repository";
+import { calculateNutritionTargets } from "../../features/nutrition/goal-calculator";
 import type {
     ActivityLevel,
     FitnessGoal,
     Gender,
 } from "../../features/profile/profile.types";
-
 const ACTIVITY_OPTIONS: {
     label: string;
     description: string;
@@ -206,14 +210,16 @@ export default function OnboardingScreen() {
         }
     };
 
+
     const handleSave = async () => {
         try {
             setSaving(true);
             setError("");
 
-            const repository = new ProfileRepository(db);
+            const profileRepo = new ProfileRepository(db);
 
-            await repository.saveProfile({
+            // Save profile
+            await profileRepo.saveProfile({
                 id: randomUUID(),
                 name: name.trim() || null,
                 age: Number(age),
@@ -224,20 +230,56 @@ export default function OnboardingScreen() {
                 activity_level: activityLevel,
                 fitness_goal: fitnessGoal,
             });
-            const savedProfile = await repository.getProfile();
 
-            console.log("SAVED PROFILE:", savedProfile);
+            // Retrieve saved profile
+            const profile = await profileRepo.getProfile();
+
+            if (
+                !profile?.age ||
+                !profile.gender ||
+                !profile.height_cm ||
+                !profile.current_weight_kg ||
+                !profile.activity_level ||
+                !profile.fitness_goal
+            ) {
+                throw new Error("Profile is incomplete");
+            }
+
+            // Calculate nutrition targets
+            const targets = calculateNutritionTargets({
+                age: profile.age,
+                gender: profile.gender,
+                heightCm: profile.height_cm,
+                weightKg: profile.current_weight_kg,
+                activityLevel: profile.activity_level,
+                fitnessGoal: profile.fitness_goal,
+            });
+
+            // Save daily targets
+            const goalRepo = new DailyGoalRepository(db);
+
+            const today = getLocalDateString();
+
+            await goalRepo.saveGoal(today, targets, "automatic");
+
+            // Verify saved data
+            console.log("CALCULATED TARGETS:", targets);
+            console.log("SAVED DAILY GOAL:", await goalRepo.getGoalForDate(today));
+
             router.replace("/food");
+
         } catch (err) {
-            console.error("Profile save failed:", err);
+            console.error("Profile/goal save failed:", err);
+
             Alert.alert(
                 "Something went wrong",
-                "Your profile could not be saved. Please try again."
+                "Your profile or nutrition targets could not be saved."
             );
         } finally {
             setSaving(false);
         }
     };
+
 
     const progress = (step / 3) * 100;
 

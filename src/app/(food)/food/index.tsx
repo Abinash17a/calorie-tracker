@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { Heart, Search, X } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
@@ -15,12 +15,18 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { FoodRepository } from "../../../database/repositories/food.repository";
 import type { Food } from "../../../features/food/food.types";
 import { colors } from "../../../theme/colors";
-
 const theme = colors.light;
 
 export default function FoodScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
+  const params = useLocalSearchParams<{
+    mealType?: string | string[];
+  }>();
+
+  const mealType = Array.isArray(params.mealType)
+    ? params.mealType[0]
+    : params.mealType;
   const [foods, setFoods] = useState<Food[]>([]);
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
@@ -92,6 +98,7 @@ export default function FoodScreen() {
             pathname: "/food/[id]",
             params: {
               id: item.id,
+              ...(mealType ? { mealType } : {}),
             },
           });
         }}
@@ -182,14 +189,12 @@ export default function FoodScreen() {
             <Pressable
               key={category}
               onPress={() => setSelectedCategory(category)}
-              className={`rounded-full px-4 py-2.5 ${
-                selected ? "bg-[#286B4F]" : "bg-[#EFF2ED]"
-              }`}
+              className={`rounded-full px-4 py-2.5 ${selected ? "bg-[#286B4F]" : "bg-[#EFF2ED]"
+                }`}
             >
               <Text
-                className={`text-[13px] font-semibold ${
-                  selected ? "text-white" : "text-[#66736A]"
-                }`}
+                className={`text-[13px] font-semibold ${selected ? "text-white" : "text-[#66736A]"
+                  }`}
               >
                 {category}
               </Text>

@@ -5,6 +5,7 @@ import { ArrowLeft, Check, Minus, Plus, Utensils } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   Text,
@@ -20,7 +21,24 @@ import { colors } from "../../../theme/colors";
 const theme = colors.light;
 
 export default function FoodDetailsScreen() {
-  const params = useLocalSearchParams<{ id?: string | string[] }>();
+  const params = useLocalSearchParams<{
+    id?: string | string[];
+    mealType?: string | string[];
+  }>();
+  const rawMealType = Array.isArray(params.mealType)
+    ? params.mealType[0]
+    : params.mealType;
+
+  const isMealType = (
+    value: string | undefined
+  ): value is MealType => {
+    return (
+      value === "breakfast" ||
+      value === "lunch" ||
+      value === "dinner" ||
+      value === "snack"
+    );
+  };
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
 
   const router = useRouter();
@@ -37,6 +55,11 @@ export default function FoodDetailsScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const [selectedMeal, setSelectedMeal] = useState<MealType>("breakfast");
+  useEffect(() => {
+    setSelectedMeal(
+      isMealType(rawMealType) ? rawMealType : "breakfast"
+    );
+  }, [rawMealType]);
 
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
@@ -165,11 +188,28 @@ export default function FoodDetailsScreen() {
         mealType: selectedMeal,
       });
 
+      const mealLabel =
+        selectedMeal === "snack"
+          ? "Snacks"
+          : `${selectedMeal.charAt(0).toUpperCase()}${selectedMeal.slice(1)}`;
+
       setSaveMessage("Food added to your diary!");
-    } catch (err) {
-      setSaveMessage(
-        err instanceof Error ? err.message : "Unable to save food.",
+      Alert.alert(
+        "Added to Diary",
+        `${food.name} (${totalWeight}g · ${Math.round(nutrition.calories)} kcal) was added to ${mealLabel}.`,
+        [
+          { text: "OK", style: "cancel" },
+          {
+            text: "Go to Home",
+            onPress: () => router.replace("/(tabs)"),
+          },
+        ],
       );
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Unable to save food.";
+      setSaveMessage(message);
+      Alert.alert("Save failed", message);
     } finally {
       setSaving(false);
     }
@@ -268,16 +308,14 @@ export default function FoodDetailsScreen() {
                   <Pressable
                     key={serving.id}
                     onPress={() => selectServing(serving)}
-                    className={`rounded-xl border px-4 py-3 ${
-                      selected
-                        ? "border-[#286B4F] bg-[#E8F2EC]"
-                        : "border-[#E4E9E3] bg-white"
-                    }`}
+                    className={`rounded-xl border px-4 py-3 ${selected
+                      ? "border-[#286B4F] bg-[#E8F2EC]"
+                      : "border-[#E4E9E3] bg-white"
+                      }`}
                   >
                     <Text
-                      className={`text-sm font-semibold ${
-                        selected ? "text-[#286B4F]" : "text-[#66736A]"
-                      }`}
+                      className={`text-sm font-semibold ${selected ? "text-[#286B4F]" : "text-[#66736A]"
+                        }`}
                     >
                       {serving.serving_name}
                     </Text>
@@ -434,16 +472,14 @@ export default function FoodDetailsScreen() {
                 <Pressable
                   key={meal.value}
                   onPress={() => setSelectedMeal(meal.value)}
-                  className={`rounded-xl border px-4 py-3 ${
-                    selected
-                      ? "border-[#286B4F] bg-[#E8F2EC]"
-                      : "border-[#E4E9E3] bg-white"
-                  }`}
+                  className={`rounded-xl border px-4 py-3 ${selected
+                    ? "border-[#286B4F] bg-[#E8F2EC]"
+                    : "border-[#E4E9E3] bg-white"
+                    }`}
                 >
                   <Text
-                    className={`text-sm font-semibold ${
-                      selected ? "text-[#286B4F]" : "text-[#66736A]"
-                    }`}
+                    className={`text-sm font-semibold ${selected ? "text-[#286B4F]" : "text-[#66736A]"
+                      }`}
                   >
                     {meal.label}
                   </Text>
@@ -462,11 +498,10 @@ export default function FoodDetailsScreen() {
           <Pressable
             onPress={handleAddToMeal}
             disabled={saving || totalWeight <= 0 || !nutrition}
-            className={`mt-5 flex-row items-center justify-center gap-2 rounded-2xl py-4 ${
-              saving || totalWeight <= 0 || !nutrition
-                ? "bg-[#929C94]"
-                : "bg-[#286B4F]"
-            }`}
+            className={`mt-5 flex-row items-center justify-center gap-2 rounded-2xl py-4 ${saving || totalWeight <= 0 || !nutrition
+              ? "bg-[#929C94]"
+              : "bg-[#286B4F]"
+              }`}
           >
             {saving ? (
               <ActivityIndicator color="#FFFFFF" />

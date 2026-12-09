@@ -3,6 +3,7 @@
     "name": "calorie-tracker",
     "slug": "calorie-tracker",
     "version": "1.0.0",
+    "newArchEnabled": true,
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "calorietracker",
