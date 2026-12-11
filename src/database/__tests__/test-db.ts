@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
 import { migrateToV1 } from "../migrations/001_initial_schema";
+import { migrateToV2 } from "../migrations/002_steps_logs";
 
 interface NodeSqliteStatement {
   run: (...params: unknown[]) => { changes: number | bigint; lastInsertRowid: number | bigint };
@@ -73,6 +74,7 @@ export async function createTestDatabase(): Promise<{
 
   const db = adapter as unknown as SQLiteDatabase;
   await migrateToV1(db);
+  await migrateToV2(db);
 
   return {
     db,

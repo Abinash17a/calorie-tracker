@@ -126,7 +126,7 @@ export default function WaterTracker({
     };
 
     return (
-        <View className="mb-5 rounded-3xl bg-white dark:bg-[#18251E] p-5 dark:bg-[#18251E]">
+        <View className="mb-5 rounded-3xl border border-[#E4E9E3] bg-white p-5 dark:border-[#2A3A30] dark:bg-[#18251E]">
 
             {/* Header */}
             <View className="flex-row items-center justify-between">
@@ -146,7 +146,7 @@ export default function WaterTracker({
 
             {/* Water progress */}
             <View className="mt-5 flex-row items-baseline">
-                <Text className="text-3xl font-bold text-[#286B4F] dark:text-[#7BC49A]">
+                <Text className="text-3xl font-bold text-[#4785B8] dark:text-[#82B8E5]">
                     {Math.round(consumed)}
                 </Text>
 
@@ -176,9 +176,9 @@ export default function WaterTracker({
                             setGoalInput(String(goal));
                             setIsEditingGoal(true);
                         }}
-                        className="self-start rounded-xl bg-[#E8F2EC] dark:bg-[#203A2C] px-4 py-2 active:opacity-70"
+                        className="self-start rounded-xl bg-[#EBF3FA] px-4 py-2 active:opacity-70 dark:bg-[#203447]"
                     >
-                        <Text className="font-semibold text-[#286B4F] dark:text-[#7BC49A]">
+                        <Text className="font-semibold text-[#4785B8] dark:text-[#82B8E5]">
                             Edit Daily Goal · {goal} ml
                         </Text>
                     </Pressable>
@@ -232,9 +232,9 @@ export default function WaterTracker({
                         key={amount}
                         disabled={adding}
                         onPress={() => void handleAdd(amount)}
-                        className="flex-1 rounded-xl bg-[#E8F2EC] dark:bg-[#203A2C] py-3 active:opacity-70"
+                        className="flex-1 rounded-xl bg-[#EBF3FA] py-3 active:opacity-70 dark:bg-[#203447]"
                     >
-                        <Text className="text-center font-semibold text-[#286B4F] dark:text-[#7BC49A]">
+                        <Text className="text-center font-semibold text-[#4785B8] dark:text-[#82B8E5]">
                             + {amount} ml
                         </Text>
                     </Pressable>
@@ -259,7 +259,7 @@ export default function WaterTracker({
                 <Pressable
                     disabled={adding}
                     onPress={handleCustomAdd}
-                    className="justify-center rounded-xl bg-[#286B4F] px-5 active:opacity-70"
+                    className="justify-center rounded-xl bg-[#4785B8] px-5 active:opacity-70"
                 >
                     <Text className="font-semibold text-white">
                         {adding ? "Adding..." : "Add"}

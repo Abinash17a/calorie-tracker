@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 import { INITIAL_FOODS } from "./foods.seed";
 
-const SEED_VERSION = "food_seed_v3";
+const SEED_VERSION = "food_seed_v4";
 
 export async function seedFoods(db: SQLiteDatabase): Promise<void> {
   const existing = await db.getFirstAsync<{ setting_value: string }>(

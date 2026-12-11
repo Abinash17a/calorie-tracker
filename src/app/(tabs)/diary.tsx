@@ -18,6 +18,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import MealEntryRow from "../../components/common/MealEntryRow";
+import { MealIconBadge } from "../../components/common/MealIconBadge";
 import { SaveMealModal } from "../../components/common/SaveMealModal";
 
 import {
@@ -383,12 +384,15 @@ export default function DiaryScreen() {
                     return (
                         <View
                             key={meal.type}
-                            className="mb-4 rounded-2xl bg-white dark:bg-[#18251E] p-4 dark:bg-[#18251E]"
+                            className="mb-4 rounded-2xl border border-[#E4E9E3] bg-white p-4 dark:border-[#2A3A30] dark:bg-[#18251E]"
                         >
                             <View className="mb-3 flex-row items-center justify-between">
-                                <Text className="font-bold text-[#17231C] dark:text-[#F1F5F2]">
-                                    {meal.label}
-                                </Text>
+                                <View className="flex-row items-center gap-3">
+                                    <MealIconBadge type={meal.type} />
+                                    <Text className="font-bold text-[#17231C] dark:text-[#F1F5F2]">
+                                        {meal.label}
+                                    </Text>
+                                </View>
 
                                 <Text className="text-xs text-[#66736A] dark:text-[#A7B5AA]">
                                     {Math.round(mealCalories)} kcal

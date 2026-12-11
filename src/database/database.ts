@@ -1,10 +1,11 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
 import { migrateToV1 } from "./migrations/001_initial_schema";
+import { migrateToV2 } from "./migrations/002_steps_logs";
 import { seedFoods } from "./seed/seed-food";
 import { seedFoodServings } from "./seed/seed-servings";
 
-export const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 2;
 
 export async function initializeDatabase(db: SQLiteDatabase): Promise<void> {
   await db.execAsync(`
@@ -30,7 +31,15 @@ export async function initializeDatabase(db: SQLiteDatabase): Promise<void> {
     await db.withTransactionAsync(async () => {
       await migrateToV1(db);
 
-      await db.execAsync(`PRAGMA user_version = ${DATABASE_VERSION}`);
+      await db.execAsync(`PRAGMA user_version = 1`);
+    });
+  }
+
+  if (currentVersion < 2) {
+    await db.withTransactionAsync(async () => {
+      await migrateToV2(db);
+
+      await db.execAsync(`PRAGMA user_version = 2`);
     });
   }
 

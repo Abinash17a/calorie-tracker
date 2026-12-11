@@ -26,7 +26,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
     icon: "home",
     bullets: [
       "See calories consumed vs. your daily target and Protein, Carbs, and Fat progress.",
-      "Log water in one tap (+250 ml / +500 ml) or customize your daily water goal.",
+      "Log water in one tap (+250 ml / +500 ml) and track Daily Steps with the live pedometer or quick-add.",
       "Tap + Add food on any meal slot, Copy yesterday when a slot is empty, or Save meal to turn today's foods into a reusable template.",
     ],
   },
@@ -55,7 +55,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
     subtitle: "Indian & global foods, custom items & 1-tap combos",
     icon: "food",
     bullets: [
-      "Search 63+ Indian & global foods — frequently logged foods appear first automatically.",
+      "Search 125+ Indian & global foods — frequently logged foods appear first automatically.",
       "Tap the heart icon to favorite foods, or tap Custom Food to add your own recipes with custom serving sizes.",
       "Use Saved Meals to combine multiple foods (like Morning Oats Bowl) and log them together in one tap.",
     ],

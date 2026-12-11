@@ -2,7 +2,9 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
 const DEFAULT_WATER_GOAL = 2500;
+const DEFAULT_STEPS_GOAL = 8000;
 const WATER_GOAL_KEY = "water_daily_goal_ml";
+const STEPS_GOAL_KEY = "steps_daily_goal";
 const LAST_BACKUP_AT_KEY = "last_backup_at";
 const BACKUP_SAF_DIR_KEY = "backup_saf_directory_uri";
 const THEME_PREFERENCE_KEY = "theme_preference";
@@ -120,5 +122,24 @@ export class SettingsRepository {
             this.saveSetting(MEAL_REMINDERS_KEY, prefs.mealsEnabled ? "1" : "0"),
             this.saveSetting(WATER_REMINDERS_KEY, prefs.waterEnabled ? "1" : "0"),
         ]);
+    }
+
+    async getStepsGoal(): Promise<number> {
+        const savedValue = await this.getSetting(STEPS_GOAL_KEY);
+        if (savedValue === null) {
+            return DEFAULT_STEPS_GOAL;
+        }
+        const parsedValue = Number(savedValue);
+        return Number.isFinite(parsedValue) && parsedValue > 0
+            ? Math.round(parsedValue)
+            : DEFAULT_STEPS_GOAL;
+    }
+
+    async saveStepsGoal(goal: number): Promise<void> {
+        const rounded = Math.round(goal);
+        if (!Number.isFinite(goal) || rounded <= 0) {
+            throw new Error("Steps goal must be greater than zero.");
+        }
+        await this.saveSetting(STEPS_GOAL_KEY, String(rounded));
     }
 }

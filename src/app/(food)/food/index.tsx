@@ -308,31 +308,34 @@ export default function FoodScreen() {
       </View>
 
       {/* Categories */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerClassName="gap-2.5 py-5"
-      >
-        {categories.map((category) => {
-          const selected = selectedCategory === category;
+      <View className="my-3 h-11 shrink-0 justify-center">
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ flexGrow: 0, flexShrink: 0 }}
+          contentContainerStyle={{ alignItems: "center", gap: 10 }}
+        >
+          {categories.map((category) => {
+            const selected = selectedCategory === category;
 
-          return (
-            <Pressable
-              key={category}
-              onPress={() => setSelectedCategory(category)}
-              className={`rounded-full px-4 py-2.5 ${selected ? "bg-[#286B4F]" : "bg-[#EFF2ED] dark:bg-[#223128]"
-                }`}
-            >
-              <Text
-                className={`text-[13px] font-semibold ${selected ? "text-white" : "text-[#66736A] dark:text-[#A7B5AA]"
+            return (
+              <Pressable
+                key={category}
+                onPress={() => setSelectedCategory(category)}
+                className={`h-9 justify-center rounded-full px-4 ${selected ? "bg-[#286B4F]" : "bg-[#EFF2ED] dark:bg-[#223128]"
                   }`}
               >
-                {category}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+                <Text
+                  className={`text-[13px] font-semibold ${selected ? "text-white" : "text-[#66736A] dark:text-[#A7B5AA]"
+                    }`}
+                >
+                  {category}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
 
       {/* Results header */}
       <View className="mb-3 flex-row items-center justify-between">

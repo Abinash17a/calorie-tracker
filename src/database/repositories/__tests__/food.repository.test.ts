@@ -65,9 +65,16 @@ describe("FoodRepository", () => {
       await seedFoodServings(db);
 
       const repo = new FoodRepository(db);
-      const foods = await repo.searchFoods("", 100);
-      expect(foods.length).toBeGreaterThanOrEqual(60);
+      const foods = await repo.searchFoods("", 200);
+      expect(foods.length).toBeGreaterThanOrEqual(120);
       expect(foods[0].data_source).toBe("ifct-usda");
+
+      const dalMakhani = await repo.getById("food-dal-makhani");
+      expect(dalMakhani?.category).toBe("Dal & Curries");
+      const soyaServings = await repo.getServingsByFoodId(
+        "food-soya-chunks-boiled",
+      );
+      expect(soyaServings.length).toBeGreaterThanOrEqual(1);
 
       const phulka = await repo.getById("food-phulka-chapati");
       expect(phulka?.category).toBe("Indian Staples");

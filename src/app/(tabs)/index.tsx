@@ -24,17 +24,24 @@ import type {
 } from "../../features/meals/meal.types";
 
 import MealEntryRow from "@/components/common/MealEntryRow";
+import { MealIconBadge } from "@/components/common/MealIconBadge";
 import { SaveMealModal } from "@/components/common/SaveMealModal";
+import StepsTracker from "@/components/common/StepsTracker";
 import WaterTracker from "@/components/common/WaterTracker";
 import { ProfileRepository } from "@/database/repositories/profile.repository";
 import { SavedMealRepository } from "@/database/repositories/saved-meal.repository";
 import { SettingsRepository } from "@/database/repositories/settings.repository";
+import {
+  StepsRepository,
+  type StepLog,
+} from "@/database/repositories/steps.repository";
 import { WeightRepository } from "@/database/repositories/weight.repository";
 import {
   calculateBmi,
   getBmiAssessment,
   type BmiAssessment,
 } from "@/features/nutrition/bmi.utils";
+import { estimateWalkingCalories } from "@/features/nutrition/steps.utils";
 import { useAppTheme } from "@/theme/ThemeProvider";
 import { triggerLightHaptic, triggerSuccessHaptic } from "@/utils/haptics";
 import {
@@ -83,7 +90,10 @@ function MacroCard({
   color: string;
 }) {
   return (
-    <View className="flex-1 rounded-2xl bg-white dark:bg-[#18251E] p-3">
+    <View
+      className="flex-1 rounded-2xl border border-[#E4E9E3] bg-white p-3 dark:border-[#2A3A30] dark:bg-[#18251E]"
+      style={{ borderTopWidth: 3, borderTopColor: color }}
+    >
       <Text className="text-xs text-[#66736A] dark:text-[#A7B5AA]">{label}</Text>
 
       <Text
@@ -136,15 +146,18 @@ function MealSection({
   );
 
   return (
-    <View className="mb-4 rounded-2xl bg-white dark:bg-[#18251E] p-4 dark:bg-[#18251E]">
+    <View className="mb-4 rounded-2xl border border-[#E4E9E3] bg-white p-4 dark:border-[#2A3A30] dark:bg-[#18251E]">
       <View className="mb-3 flex-row items-center justify-between gap-2">
-        <View className="flex-1">
-          <Text className="text-base font-bold text-[#17231C] dark:text-[#F1F5F2]">
-            {title}
-          </Text>
-          <Text className="mt-1 text-xs text-[#66736A] dark:text-[#A7B5AA]">
-            {Math.round(mealCalories)} kcal
-          </Text>
+        <View className="flex-1 flex-row items-center gap-3">
+          <MealIconBadge type={type} />
+          <View className="flex-1">
+            <Text className="text-base font-bold text-[#17231C] dark:text-[#F1F5F2]">
+              {title}
+            </Text>
+            <Text className="mt-0.5 text-xs text-[#66736A] dark:text-[#A7B5AA]">
+              {Math.round(mealCalories)} kcal
+            </Text>
+          </View>
         </View>
 
         <View className="flex-row items-center gap-2">
@@ -211,12 +224,16 @@ export default function HomeScreen() {
   const [waterTotal, setWaterTotal] = useState(0);
   const [waterLogs, setWaterLogs] = useState<WaterLog[]>([]);
   const [waterGoal, setWaterGoal] = useState(2500);
+  const [stepsTotal, setStepsTotal] = useState(0);
+  const [stepsLogs, setStepsLogs] = useState<StepLog[]>([]);
+  const [stepsGoal, setStepsGoal] = useState(8000);
   const [saveMealTarget, setSaveMealTarget] = useState<{
     label: string;
     entries: MealEntry[];
   } | null>(null);
   const [savingAsMeal, setSavingAsMeal] = useState(false);
   const [bmiStatus, setBmiStatus] = useState<BmiAssessment | null>(null);
+  const [currentWeightKg, setCurrentWeightKg] = useState<number | null>(null);
 
 
 
@@ -228,6 +245,7 @@ export default function HomeScreen() {
       const mealRepository = new MealRepository(db);
       const goalRepository = new DailyGoalRepository(db);
       const waterRepository = new WaterRepository(db);
+      const stepsRepository = new StepsRepository(db);
       const settingsRepository = new SettingsRepository(db);
       const profileRepository = new ProfileRepository(db);
       const weightRepository = new WeightRepository(db);
@@ -238,6 +256,9 @@ export default function HomeScreen() {
         totalWater,
         todayWaterLogs,
         savedWaterGoal,
+        totalSteps,
+        todayStepLogs,
+        savedStepsGoal,
         savedProfile,
         latestWeightLog,
       ] = await Promise.all([
@@ -246,6 +267,9 @@ export default function HomeScreen() {
         waterRepository.getTotalForDate(new Date()),
         waterRepository.getLogsForDate(new Date()),
         settingsRepository.getWaterGoal(),
+        stepsRepository.getTotalForDate(new Date()),
+        stepsRepository.getLogsForDate(new Date()),
+        settingsRepository.getStepsGoal(),
         profileRepository.getProfile(),
         weightRepository.getLatestWeight(),
       ]);
@@ -255,9 +279,13 @@ export default function HomeScreen() {
       setWaterTotal(totalWater);
       setWaterLogs(todayWaterLogs);
       setWaterGoal(savedWaterGoal);
+      setStepsTotal(totalSteps);
+      setStepsLogs(todayStepLogs);
+      setStepsGoal(savedStepsGoal);
 
       const currentWeight =
         latestWeightLog?.weight_kg ?? savedProfile?.current_weight_kg ?? null;
+      setCurrentWeightKg(currentWeight);
       const bmi = calculateBmi(currentWeight, savedProfile?.height_cm);
       setBmiStatus(bmi ? getBmiAssessment(bmi) : null);
     } catch (err) {
@@ -345,6 +373,34 @@ export default function HomeScreen() {
     setWaterLogs(logs);
   };
 
+  const handleAddSteps = async (steps: number) => {
+    const repository = new StepsRepository(db);
+    await repository.addSteps(steps);
+    const [total, logs] = await Promise.all([
+      repository.getTotalForDate(new Date()),
+      repository.getLogsForDate(new Date()),
+    ]);
+    setStepsTotal(total);
+    setStepsLogs(logs);
+  };
+
+  const handleDeleteSteps = async (id: string) => {
+    const repository = new StepsRepository(db);
+    await repository.deleteStepLog(id);
+    const [total, logs] = await Promise.all([
+      repository.getTotalForDate(new Date()),
+      repository.getLogsForDate(new Date()),
+    ]);
+    setStepsTotal(total);
+    setStepsLogs(logs);
+  };
+
+  const handleUpdateStepsGoal = async (newGoal: number) => {
+    const repository = new SettingsRepository(db);
+    await repository.saveStepsGoal(newGoal);
+    setStepsGoal(newGoal);
+  };
+
   useFocusEffect(
     useCallback(() => {
       loadDashboard();
@@ -372,10 +428,12 @@ export default function HomeScreen() {
   );
 
   const calorieTarget = goal?.calorie_target ?? 0;
-  const remaining = calorieTarget - consumed;
+  const walkingBurnKcal = estimateWalkingCalories(stepsTotal, currentWeightKg);
+  const effectiveCalorieTarget = calorieTarget + walkingBurnKcal;
+  const remaining = effectiveCalorieTarget - consumed;
   const caloriePercentage =
-    calorieTarget > 0
-      ? Math.min((consumed / calorieTarget) * 100, 100)
+    effectiveCalorieTarget > 0
+      ? Math.min((consumed / effectiveCalorieTarget) * 100, 100)
       : 0;
 
   const handleCopyYesterday = async (mealType: MealType, label: string) => {
@@ -534,7 +592,7 @@ export default function HomeScreen() {
         ) : null}
 
         {/* Calories */}
-        <View className="mb-5 rounded-3xl bg-white dark:bg-[#18251E] p-5">
+        <View className="mb-5 rounded-3xl border border-[#E4E9E3] bg-white p-5 dark:border-[#2A3A30] dark:bg-[#18251E]">
           <Text className="text-sm font-semibold text-[#66736A] dark:text-[#A7B5AA]">
             DAILY CALORIE GOAL
           </Text>
@@ -552,7 +610,7 @@ export default function HomeScreen() {
               <View className="my-5">
                 <ProgressBar
                   current={consumed}
-                  target={calorieTarget}
+                  target={effectiveCalorieTarget}
                   color="#286B4F"
                 />
               </View>
@@ -567,6 +625,17 @@ export default function HomeScreen() {
                   </Text>
                 </View>
 
+                {walkingBurnKcal > 0 && (
+                  <View className="items-center">
+                    <Text className="text-xs text-[#66736A] dark:text-[#A7B5AA]">
+                      Walk burn
+                    </Text>
+                    <Text className="mt-1 text-base font-bold text-[#D99A32] dark:text-[#F0B85A]">
+                      +{walkingBurnKcal.toLocaleString("en-IN")} kcal
+                    </Text>
+                  </View>
+                )}
+
                 <View className="items-end">
                   <Text className="text-xs text-[#66736A] dark:text-[#A7B5AA]">
                     {remaining >= 0 ? "Remaining" : "Exceeded"}
@@ -577,7 +646,7 @@ export default function HomeScreen() {
                       color: remaining >= 0 ? "#286B4F" : "#C65353",
                     }}
                   >
-                    {Math.abs(remaining).toLocaleString("en-IN")} kcal
+                    {Math.round(Math.abs(remaining)).toLocaleString("en-IN")} kcal
                   </Text>
                 </View>
               </View>
@@ -647,6 +716,17 @@ export default function HomeScreen() {
           onAddWater={handleAddWater}
           onDeleteWater={handleDeleteWater}
           onUpdateGoal={handleUpdateWaterGoal}
+        />
+
+        {/* Steps tracker */}
+        <StepsTracker
+          stepsTotal={stepsTotal}
+          goal={stepsGoal}
+          logs={stepsLogs}
+          weightKg={currentWeightKg}
+          onAddSteps={handleAddSteps}
+          onDeleteSteps={handleDeleteSteps}
+          onUpdateGoal={handleUpdateStepsGoal}
         />
         {/* Meals */}
         <View className="mb-3 flex-row items-center justify-between">

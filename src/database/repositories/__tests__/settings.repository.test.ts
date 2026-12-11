@@ -45,6 +45,10 @@ describe("SettingsRepository & ProfileRepository", () => {
         mealsEnabled: true,
         waterEnabled: true,
       });
+
+      expect(await repo.getStepsGoal()).toBe(8000);
+      await repo.saveStepsGoal(10000);
+      expect(await repo.getStepsGoal()).toBe(10000);
     } finally {
       close();
     }

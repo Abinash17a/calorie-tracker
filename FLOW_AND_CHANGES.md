@@ -150,7 +150,9 @@ Expo Router (`src/app/`) drives all navigation inside a root `<Stack screenOptio
     │       ├── AppErrorBoundary.tsx          # Global React ErrorBoundary with recovery reload action
     │       ├── AutoBackupManager.tsx         # Foreground/startup 15-day SQLite auto-backup trigger
     │       ├── MealEntryRow.tsx              # Shared inline-editable/deletable meal entry row
+    │       ├── MealIconBadge.tsx             # Semantic meal-time icon badges (Breakfast/Lunch/Dinner/Snack)
     │       ├── SaveMealModal.tsx             # Cross-platform modal to name & save a meal template
+    │       ├── StepsTracker.tsx              # Daily steps tracker (expo-sensors pedometer + quick-add)
     │       ├── WaterTracker.tsx              # Daily water intake progress card (+250/+500 ml)
     │       └── WeightTrendChart.tsx          # Period-filtered SVG weight trend line chart
     ├── database/
@@ -158,19 +160,21 @@ Expo Router (`src/app/`) drives all navigation inside a root `<Stack screenOptio
     │   ├── backup/
     │   │   └── backup.service.ts             # WAL-safe backupDatabaseAsync, integrity check, 3-file rotation, SAF mirror
     │   ├── migrations/
-    │   │   └── 001_initial_schema.ts         # v1 SQLite schema & indexes
+    │   │   ├── 001_initial_schema.ts         # v1 SQLite schema & indexes
+    │   │   └── 002_steps_logs.ts             # v2 SQLite migration adding step_logs table & index
     │   ├── repositories/
     │   │   ├── daily-goal.repository.ts      # DailyGoal upsert/lookup & getLocalDateString helper
     │   │   ├── food.repository.ts            # Food & serving queries/mutations
     │   │   ├── meal.repository.ts            # Meal entry CRUD, date-range & 7-day summary queries
     │   │   ├── profile.repository.ts         # UserProfile read & upsert queries
     │   │   ├── saved-meal.repository.ts      # SavedMeal CRUD & 1-tap diary logging
-    │   │   ├── settings.repository.ts        # App settings (water goal, last_backup_at, SAF folder URI)
+    │   │   ├── settings.repository.ts        # App settings (water/steps goals, theme, reminders, backups)
+    │   │   ├── steps.repository.ts           # StepLog add/list/daily-total/delete queries
     │   │   ├── water.repository.ts           # WaterLog add/list/daily-total/delete queries
     │   │   └── weight.repository.ts          # WeightLog add/list/latest/delete queries
     │   └── seed/
-    │       ├── foods.seed.ts                 # INITIAL_FOODS (63 IFCT/USDA verified foods)
-    │       ├── seed-food.ts                  # Idempotent food seeder (`food_seed_v3`)
+    │       ├── foods.seed.ts                 # INITIAL_FOODS (125 IFCT/USDA verified foods)
+    │       ├── seed-food.ts                  # Idempotent food seeder (`food_seed_v4`)
     │       ├── servings.seed.ts              # INITIAL_FOOD_SERVINGS presets
     │       └── seed-servings.ts              # Idempotent serving seeder (INSERT OR IGNORE)
     ├── features/
@@ -183,6 +187,7 @@ Expo Router (`src/app/`) drives all navigation inside a root `<Stack screenOptio
     │   ├── nutrition/
     │   │   ├── bmi.utils.ts                  # calculateBmi, getBmiAssessment, getHealthyWeightRangeKg
     │   │   ├── nutrition.utils.ts            # calculateNutrition (per-100g scaling)
+    │   │   ├── steps.utils.ts                # estimateWalkingCalories (weight-scaled kcal/step)
     │   │   └── goal-calculator.ts            # calculateNutritionTargets (Mifflin-St Jeor)
     │   └── profile/profile.types.ts          # UserProfile, Gender, ActivityLevel, FitnessGoal, NutritionTargets
     ├── theme/
@@ -404,3 +409,40 @@ Implemented on top of `5cfbde4 Initial commit`:
 - **Files touched:** [src/app/(tabs)/index.tsx](src/app/(tabs)/index.tsx), [src/app/(tabs)/progress.tsx](src/app/(tabs)/progress.tsx)
 - **What changed:** Added a tappable BMI status pill (`Healthy Weight · BMI X` / `Overweight · BMI X`) under the Home header date (linking to Progress), and added inline BMI status pills inside the `Current Weight` and `Target Weight` cards at the top of Progress.
 - **Verification:** `npx expo lint` passed (exit code `0`, 0 errors, 0 warnings); `npx tsc --noEmit` passed (exit code `0`); `npm test` passed (`Test Suites: 11 passed, 11 total`, `Tests: 27 passed, 27 total`).
+
+### `2026-12-11` — Semantic Color Polish (Hydration Blue, Meal Icon Badges & Macro Accents)
+- **Files touched:** [src/components/common/MealIconBadge.tsx](src/components/common/MealIconBadge.tsx), [src/components/common/WaterTracker.tsx](src/components/common/WaterTracker.tsx), [src/app/(tabs)/index.tsx](src/app/(tabs)/index.tsx), [src/app/(tabs)/diary.tsx](src/app/(tabs)/diary.tsx)
+- **What changed:**
+  - Created `MealIconBadge` with distinct semantic icon badges for Breakfast (`Sunrise` amber), Lunch (`Sun` green), Dinner (`Moon` indigo), and Snacks (`Apple` rose), wired into Home and Diary.
+  - Updated `WaterTracker` to use Hydration Blue (`#4785B8` / `#82B8E5` and `#EBF3FA` / `#203447`) for the intake total, goal button, `+250/+500 ml` quick-add buttons, and custom add button.
+  - Added colored top accent borders (`borderTopWidth: 3`) on `MacroCard` (Protein blue, Carbs amber, Fat rose) and crisp `1px` borders on Home & Diary cards for light and dark mode contrast.
+- **Verification:** `npx expo lint` passed (exit code `0`, 0 errors, 0 warnings); `npx tsc --noEmit` passed (exit code `0`); `npm test` passed (`Test Suites: 11 passed, 11 total`, `Tests: 27 passed, 27 total`).
+
+### `2026-12-11` — Daily Steps Tracker (`expo-sensors` Pedometer + Manual/Quick-Add & DB v2)
+- **Files touched:** [package.json](package.json), [package-lock.json](package-lock.json), [src/database/migrations/002_steps_logs.ts](src/database/migrations/002_steps_logs.ts), [src/database/database.ts](src/database/database.ts), [src/database/backup/backup.service.ts](src/database/backup/backup.service.ts), [src/database/__tests__/test-db.ts](src/database/__tests__/test-db.ts), [src/database/repositories/steps.repository.ts](src/database/repositories/steps.repository.ts), [src/database/repositories/settings.repository.ts](src/database/repositories/settings.repository.ts), [src/components/common/StepsTracker.tsx](src/components/common/StepsTracker.tsx), [src/app/(tabs)/index.tsx](src/app/(tabs)/index.tsx), [src/app/guide.tsx](src/app/guide.tsx), [src/database/repositories/__tests__/steps.repository.test.ts](src/database/repositories/__tests__/steps.repository.test.ts), [src/database/repositories/__tests__/settings.repository.test.ts](src/database/repositories/__tests__/settings.repository.test.ts)
+- **What changed:**
+  - Installed `expo-sensors` via `npx expo install` and added SQLite migration v2 (`002_steps_logs.ts`, `DATABASE_VERSION = 2`) creating `step_logs` + `idx_step_logs_logged_at` (and updated `clearUserData` + `test-db.ts`).
+  - Added `StepsRepository` (`addSteps`, `getLogsForDate`, `getTotalForDate`, `deleteStepLog`) and `SettingsRepository.getStepsGoal` / `saveStepsGoal` (default `8,000` steps).
+  - Built `StepsTracker.tsx` with Activity Amber accents, estimated active burn (`~kcal`), live `Pedometer.watchStepCount` toggle (`Stop & Save`), iOS `getStepCountAsync` sync, `+1,000` / `+2,500` quick-add, manual entry, editable daily goal, and entry deletion, wired into Home (`index.tsx`) and `guide.tsx`.
+  - Added unit tests for `StepsRepository` and `SettingsRepository` steps goal.
+- **Verification:** `npx expo lint` passed (exit code `0`, 0 errors, 0 warnings); `npx tsc --noEmit` passed (exit code `0`); `npm test` passed (`Test Suites: 12 passed, 12 total`, `Tests: 29 passed, 29 total`).
+
+### `2026-12-11` — Weight-Scaled Walking Calorie Burn in Steps & Home Balance
+- **Files touched:** [src/features/nutrition/steps.utils.ts](src/features/nutrition/steps.utils.ts), [src/features/nutrition/__tests__/steps.utils.test.ts](src/features/nutrition/__tests__/steps.utils.test.ts), [src/components/common/StepsTracker.tsx](src/components/common/StepsTracker.tsx), [src/app/(tabs)/index.tsx](src/app/(tabs)/index.tsx)
+- **What changed:**
+  - Added `estimateWalkingCalories(steps, weightKg)` in `steps.utils.ts` (scaling from ~`0.04 kcal/step` at `70 kg`) with unit tests.
+  - Updated `StepsTracker` to display weight-scaled `~X kcal burned` in the summary and per step log entry.
+  - Updated Home's **DAILY CALORIE GOAL** card (`index.tsx`) to display `Walk burn: +X kcal` when steps are logged and include it in `Remaining` / progress bar calculation.
+- **Verification:** `npx expo lint` passed (exit code `0`, 0 errors, 0 warnings); `npx tsc --noEmit` passed (exit code `0`); `npm test` passed (`Test Suites: 13 passed, 13 total`, `Tests: 32 passed, 32 total`).
+
+### `2026-12-12` — Extended Indian Food Dataset (`food_seed_v4`, 125 Foods)
+- **Files touched:** [src/database/seed/foods.seed.ts](src/database/seed/foods.seed.ts), [src/database/seed/servings.seed.ts](src/database/seed/servings.seed.ts), [src/database/seed/seed-food.ts](src/database/seed/seed-food.ts), [src/app/guide.tsx](src/app/guide.tsx), [src/database/repositories/__tests__/food.repository.test.ts](src/database/repositories/__tests__/food.repository.test.ts)
+- **What changed:**
+  - Added 62 Indian foods (bringing `INITIAL_FOODS` to 125 items) covering regional breads & millets (`Jowar Bhakri`, `Bajra Bhakri`, `Ragi Mudde`, `Methi Thepla`, `Paneer/Gobhi Paratha`, `Appam`, `Uttapam`, `Dhokla`, `Moong Dal Chilla`), dals & curries (`Dal Makhani`, `Chana/Masoor Dal`, `Kadhi Pakora`, `Matar/Kadai/Butter Paneer`, `Chicken/Fish/Mutton/Egg Curry`, `Tandoori Chicken`, `Butter Chicken`), rice dishes (`Khichdi`, `Veg Pulao`, `Lemon/Curd Rice`, `Egg Biryani`), soya/pulses, chutneys, snacks, sweets, and beverages.
+  - Added 62 matching Indian portion presets (`1 bhakri`, `1 katori`, `1 thepla`, `1 samosa`, `1 glass`, etc.) in `servings.seed.ts` and bumped `seed-food.ts` to `food_seed_v4`.
+- **Verification:** `npx expo lint` passed (exit code `0`, 0 errors, 0 warnings); `npx tsc --noEmit` passed (exit code `0`); `npm test` passed (`Test Suites: 13 passed, 13 total`, `Tests: 32 passed, 32 total`).
+
+### `2026-12-12` — Fix Category Filter Chip Flex Stretching/Clipping in Food Database
+- **Files touched:** [src/app/(food)/food/index.tsx](src/app/(food)/food/index.tsx)
+- **What changed:** Wrapped the horizontal category `ScrollView` in a `shrink-0` container with `grow-0 shrink-0` and `items-center` on `contentContainerClassName` so filter pills keep a consistent height whether 1 or 125 foods are shown.
+- **Verification:** `npx expo lint` passed (exit code `0`, 0 errors, 0 warnings); `npx tsc --noEmit` passed (exit code `0`); `npm test` passed (`Test Suites: 13 passed, 13 total`, `Tests: 32 passed, 32 total`).

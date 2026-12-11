@@ -334,6 +334,7 @@ export async function clearUserData(
       DELETE FROM meal_entries;
       DELETE FROM weight_logs;
       DELETE FROM water_logs;
+      DELETE FROM step_logs;
       DELETE FROM saved_meal_items;
       DELETE FROM saved_meals;
     `);
@@ -342,7 +343,7 @@ export async function clearUserData(
       await db.execAsync(`
         DELETE FROM user_profile;
         DELETE FROM daily_goals;
-        DELETE FROM app_settings WHERE setting_key = 'water_daily_goal_ml';
+        DELETE FROM app_settings WHERE setting_key IN ('water_daily_goal_ml', 'steps_daily_goal');
       `);
     }
   });
