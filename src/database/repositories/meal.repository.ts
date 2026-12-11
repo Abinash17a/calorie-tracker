@@ -130,4 +130,61 @@ export class MealRepository {
       throw new Error("Meal entry not found.");
     }
   }
+
+  async copyMealSlotFromDate(
+    sourceDate: Date,
+    targetDate: Date,
+    mealType: MealType,
+  ): Promise<number> {
+    const sourceEntries = await this.getEntriesForDate(sourceDate);
+    const matching = sourceEntries.filter((e) => e.meal_type === mealType);
+
+    if (matching.length === 0) {
+      return 0;
+    }
+
+    const targetStamp = new Date(targetDate);
+    const now = new Date();
+    targetStamp.setHours(
+      now.getHours(),
+      now.getMinutes(),
+      now.getSeconds(),
+      now.getMilliseconds(),
+    );
+    const consumedAt = targetStamp.toISOString();
+    const createdAt = now.toISOString();
+
+    await this.db.withTransactionAsync(async () => {
+      for (const entry of matching) {
+        await this.db.runAsync(
+          `INSERT INTO meal_entries (
+            id,
+            food_id,
+            food_name_snapshot,
+            calories_snapshot,
+            protein_snapshot,
+            carbs_snapshot,
+            fat_snapshot,
+            quantity_g,
+            meal_type,
+            consumed_at,
+            created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          randomUUID(),
+          entry.food_id,
+          entry.food_name_snapshot,
+          entry.calories_snapshot,
+          entry.protein_snapshot,
+          entry.carbs_snapshot,
+          entry.fat_snapshot,
+          entry.quantity_g,
+          mealType,
+          consumedAt,
+          createdAt,
+        );
+      }
+    });
+
+    return matching.length;
+  }
 }

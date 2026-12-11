@@ -12,6 +12,7 @@ export interface Food {
   data_source: string | null;
   is_custom: number;
   is_favorite: number;
+  log_count?: number;
 
   created_at: string;
   updated_at: string;

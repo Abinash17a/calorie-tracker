@@ -6,17 +6,20 @@ import {
     House,
     Settings
 } from "lucide-react-native";
+import { useAppTheme } from "../../theme/ThemeProvider";
 
 export default function TabLayout() {
+    const { palette } = useAppTheme();
+
     return (
         <Tabs
             screenOptions={{
                 headerShown: false,
-                tabBarActiveTintColor: "#286B4F",
-                tabBarInactiveTintColor: "#929C94",
+                tabBarActiveTintColor: palette.primary,
+                tabBarInactiveTintColor: palette.textTertiary,
                 tabBarStyle: {
-                    backgroundColor: "#FFFFFF",
-                    borderTopColor: "#E4E9E3",
+                    backgroundColor: palette.surface,
+                    borderTopColor: palette.border,
                     height: 65,
                     paddingTop: 8,
                     paddingBottom: 8,

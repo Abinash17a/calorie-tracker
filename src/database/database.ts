@@ -4,7 +4,7 @@ import { migrateToV1 } from "./migrations/001_initial_schema";
 import { seedFoods } from "./seed/seed-food";
 import { seedFoodServings } from "./seed/seed-servings";
 
-const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 1;
 
 export async function initializeDatabase(db: SQLiteDatabase): Promise<void> {
   await db.execAsync(`
@@ -32,15 +32,9 @@ export async function initializeDatabase(db: SQLiteDatabase): Promise<void> {
 
       await db.execAsync(`PRAGMA user_version = ${DATABASE_VERSION}`);
     });
-
-    console.log("Database migration completed.");
-  } else {
-    console.log("Database schema is up to date.");
   }
 
   // Run the initial food import after schema initialization.
   await seedFoods(db);
   await seedFoodServings(db);
-
-  console.log("SQLite initialization completed.");
 }

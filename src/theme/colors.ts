@@ -85,4 +85,4 @@ export const colors = {
 } as const;
 
 export type ThemeMode = keyof typeof colors;
-export type AppColors = typeof colors.light;
+export type AppColors = typeof colors.light | typeof colors.dark;

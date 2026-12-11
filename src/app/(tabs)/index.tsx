@@ -9,7 +9,6 @@ import {
   RefreshControl,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -24,8 +23,20 @@ import type {
   MealType,
 } from "../../features/meals/meal.types";
 
+import MealEntryRow from "@/components/common/MealEntryRow";
+import { SaveMealModal } from "@/components/common/SaveMealModal";
 import WaterTracker from "@/components/common/WaterTracker";
+import { ProfileRepository } from "@/database/repositories/profile.repository";
+import { SavedMealRepository } from "@/database/repositories/saved-meal.repository";
 import { SettingsRepository } from "@/database/repositories/settings.repository";
+import { WeightRepository } from "@/database/repositories/weight.repository";
+import {
+  calculateBmi,
+  getBmiAssessment,
+  type BmiAssessment,
+} from "@/features/nutrition/bmi.utils";
+import { useAppTheme } from "@/theme/ThemeProvider";
+import { triggerLightHaptic, triggerSuccessHaptic } from "@/utils/haptics";
 import {
   WaterRepository,
   type WaterLog,
@@ -37,19 +48,6 @@ const MEALS: { type: MealType; label: string }[] = [
   { type: "dinner", label: "Dinner" },
   { type: "snack", label: "Snacks" },
 ];
-
-const COLORS = {
-  primary: "#286B4F",
-  background: "#F7F8F5",
-  surface: "#FFFFFF",
-  text: "#17231C",
-  secondary: "#66736A",
-  border: "#E4E9E3",
-  protein: "#4785B8",
-  carbs: "#D99A32",
-  fat: "#C47B91",
-  danger: "#C65353",
-};
 
 function ProgressBar({
   current,
@@ -64,7 +62,7 @@ function ProgressBar({
     target > 0 ? Math.min((current / target) * 100, 100) : 0;
 
   return (
-    <View className="h-2 overflow-hidden rounded-full bg-[#E4E9E3]">
+    <View className="h-2 overflow-hidden rounded-full bg-[#E4E9E3] dark:bg-[#2A3A30]">
       <View
         className="h-full rounded-full"
         style={{ width: `${percentage}%`, backgroundColor: color }}
@@ -85,8 +83,8 @@ function MacroCard({
   color: string;
 }) {
   return (
-    <View className="flex-1 rounded-2xl bg-white p-3">
-      <Text className="text-xs text-[#66736A]">{label}</Text>
+    <View className="flex-1 rounded-2xl bg-white dark:bg-[#18251E] p-3">
+      <Text className="text-xs text-[#66736A] dark:text-[#A7B5AA]">{label}</Text>
 
       <Text
         className="my-2 text-xl font-bold"
@@ -101,125 +99,9 @@ function MacroCard({
         color={color}
       />
 
-      <Text className="mt-2 text-xs text-[#66736A]">
+      <Text className="mt-2 text-xs text-[#66736A] dark:text-[#A7B5AA]">
         of {target.toFixed(1)}g
       </Text>
-    </View>
-  );
-}
-
-
-function MealEntryRow({
-  entry,
-  onSave,
-  onDelete,
-}: {
-  entry: MealEntry;
-  onSave: (id: string, quantity: number) => Promise<void>;
-  onDelete: (id: string) => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [quantity, setQuantity] = useState(
-    String(entry.quantity_g)
-  );
-
-  const [saving, setSaving] = useState(false);
-
-  const handleSave = async () => {
-    const parsedQuantity = Number(quantity);
-
-    if (
-      !Number.isFinite(parsedQuantity) ||
-      parsedQuantity <= 0 ||
-      parsedQuantity > 10000
-    ) {
-      Alert.alert(
-        "Invalid quantity",
-        "Enter a quantity between 1 and 10,000 grams."
-      );
-      return;
-    }
-
-    try {
-      setSaving(true);
-      await onSave(entry.id, parsedQuantity);
-      setEditing(false);
-    } catch {
-      Alert.alert("Error", "Could not update this food entry.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <View className="border-t border-[#E4E9E3] py-3">
-      <View className="flex-row items-center justify-between">
-        <View className="flex-1 pr-3">
-          <Text className="font-medium text-[#17231C]">
-            {entry.food_name_snapshot}
-          </Text>
-
-          <Text className="mt-1 text-xs text-[#66736A]">
-            {Math.round(entry.quantity_g)}g
-          </Text>
-        </View>
-
-        <Text className="font-semibold text-[#17231C]">
-          {Math.round(entry.calories_snapshot)} kcal
-        </Text>
-      </View>
-
-      {editing ? (
-        <View className="mt-3 flex-row items-center gap-2">
-          <TextInput
-            value={quantity}
-            onChangeText={setQuantity}
-            keyboardType="decimal-pad"
-            placeholder="Quantity in grams"
-            className="flex-1 rounded-xl border border-[#E4E9E3] bg-[#F7F8F5] px-3 py-2 text-[#17231C]"
-          />
-
-          <Pressable
-            disabled={saving}
-            onPress={handleSave}
-            className="rounded-xl bg-[#286B4F] px-4 py-3"
-          >
-            <Text className="font-semibold text-white">
-              {saving ? "..." : "Save"}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => {
-              setQuantity(String(entry.quantity_g));
-              setEditing(false);
-            }}
-            className="rounded-xl bg-[#EFF2ED] px-3 py-3"
-          >
-            <Text className="font-semibold text-[#66736A]">
-              Cancel
-            </Text>
-          </Pressable>
-        </View>
-      ) : (
-        <View className="mt-2 flex-row gap-4">
-          <Pressable
-            onPress={() => setEditing(true)}
-          >
-            <Text className="text-sm font-semibold text-[#286B4F]">
-              Edit quantity
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => onDelete(entry.id)}
-          >
-            <Text className="text-sm font-semibold text-[#C65353]">
-              Delete
-            </Text>
-          </Pressable>
-        </View>
-      )}
     </View>
   );
 }
@@ -230,6 +112,8 @@ function MealSection({
   type,
   entries,
   onAdd,
+  onSaveAsMeal,
+  onCopyYesterday,
   onSave,
   onDelete,
 }: {
@@ -237,6 +121,8 @@ function MealSection({
   type: MealType;
   entries: MealEntry[];
   onAdd: () => void;
+  onSaveAsMeal: (mealEntries: MealEntry[]) => void;
+  onCopyYesterday: () => void;
   onSave: (id: string, quantity: number) => Promise<void>;
   onDelete: (id: string) => void;
 }) {
@@ -250,32 +136,55 @@ function MealSection({
   );
 
   return (
-
-    <View className="mb-4 rounded-2xl bg-white p-4">
-      <View className="mb-3 flex-row items-center justify-between">
+    <View className="mb-4 rounded-2xl bg-white dark:bg-[#18251E] p-4 dark:bg-[#18251E]">
+      <View className="mb-3 flex-row items-center justify-between gap-2">
         <View className="flex-1">
-          <Text className="text-base font-bold text-[#17231C]">
+          <Text className="text-base font-bold text-[#17231C] dark:text-[#F1F5F2]">
             {title}
           </Text>
-          <Text className="mt-1 text-xs text-[#66736A]">
+          <Text className="mt-1 text-xs text-[#66736A] dark:text-[#A7B5AA]">
             {Math.round(mealCalories)} kcal
           </Text>
         </View>
 
-        <Pressable
-          onPress={onAdd}
-          className="rounded-xl bg-[#E8F2EC] px-3 py-2"
-        >
-          <Text className="font-semibold text-[#286B4F]">
-            + Add food
-          </Text>
-        </Pressable>
+        <View className="flex-row items-center gap-2">
+          {mealEntries.length > 0 && (
+            <Pressable
+              onPress={() => onSaveAsMeal(mealEntries)}
+              className="rounded-xl border border-[#E4E9E3] dark:border-[#2A3A30] bg-[#F7F8F5] dark:bg-[#101A15] px-2.5 py-2 dark:border-[#2A3A30] dark:bg-[#223128]"
+            >
+              <Text className="text-xs font-semibold text-[#66736A] dark:text-[#A7B5AA]">
+                Save meal
+              </Text>
+            </Pressable>
+          )}
+
+          <Pressable
+            onPress={onAdd}
+            className="rounded-xl bg-[#E8F2EC] dark:bg-[#203A2C] px-3 py-2 dark:bg-[#203A2C]"
+          >
+            <Text className="font-semibold text-[#286B4F] dark:text-[#7BC49A]">
+              + Add food
+            </Text>
+          </Pressable>
+        </View>
       </View>
 
       {mealEntries.length === 0 ? (
-        <Text className="py-2 text-sm text-[#929C94]">
-          Nothing logged yet
-        </Text>
+        <View className="flex-row items-center justify-between py-2">
+          <Text className="text-sm text-[#929C94] dark:text-[#77877B]">
+            Nothing logged yet
+          </Text>
+
+          <Pressable
+            onPress={onCopyYesterday}
+            className="rounded-lg bg-[#EFF2ED] dark:bg-[#223128] px-2.5 py-1.5 dark:bg-[#223128]"
+          >
+            <Text className="text-xs font-semibold text-[#286B4F] dark:text-[#7BC49A]">
+              Copy yesterday
+            </Text>
+          </Pressable>
+        </View>
       ) : (
         mealEntries.map((entry) => (
           <MealEntryRow
@@ -292,7 +201,7 @@ function MealSection({
 
 export default function HomeScreen() {
   const db = useSQLiteContext();
-
+  const { palette } = useAppTheme();
 
   const [goal, setGoal] = useState<DailyGoal | null>(null);
   const [entries, setEntries] = useState<MealEntry[]>([]);
@@ -302,6 +211,12 @@ export default function HomeScreen() {
   const [waterTotal, setWaterTotal] = useState(0);
   const [waterLogs, setWaterLogs] = useState<WaterLog[]>([]);
   const [waterGoal, setWaterGoal] = useState(2500);
+  const [saveMealTarget, setSaveMealTarget] = useState<{
+    label: string;
+    entries: MealEntry[];
+  } | null>(null);
+  const [savingAsMeal, setSavingAsMeal] = useState(false);
+  const [bmiStatus, setBmiStatus] = useState<BmiAssessment | null>(null);
 
 
 
@@ -314,6 +229,8 @@ export default function HomeScreen() {
       const goalRepository = new DailyGoalRepository(db);
       const waterRepository = new WaterRepository(db);
       const settingsRepository = new SettingsRepository(db);
+      const profileRepository = new ProfileRepository(db);
+      const weightRepository = new WeightRepository(db);
 
       const [
         dailyGoal,
@@ -321,12 +238,16 @@ export default function HomeScreen() {
         totalWater,
         todayWaterLogs,
         savedWaterGoal,
+        savedProfile,
+        latestWeightLog,
       ] = await Promise.all([
         goalRepository.getGoalForDate(getLocalDateString()),
         mealRepository.getEntriesForDate(new Date()),
         waterRepository.getTotalForDate(new Date()),
         waterRepository.getLogsForDate(new Date()),
         settingsRepository.getWaterGoal(),
+        profileRepository.getProfile(),
+        weightRepository.getLatestWeight(),
       ]);
 
       setGoal(dailyGoal);
@@ -334,6 +255,11 @@ export default function HomeScreen() {
       setWaterTotal(totalWater);
       setWaterLogs(todayWaterLogs);
       setWaterGoal(savedWaterGoal);
+
+      const currentWeight =
+        latestWeightLog?.weight_kg ?? savedProfile?.current_weight_kg ?? null;
+      const bmi = calculateBmi(currentWeight, savedProfile?.height_cm);
+      setBmiStatus(bmi ? getBmiAssessment(bmi) : null);
     } catch (err) {
       console.error("Dashboard loading failed:", err);
       setError("Unable to load your nutrition data.");
@@ -452,14 +378,84 @@ export default function HomeScreen() {
       ? Math.min((consumed / calorieTarget) * 100, 100)
       : 0;
 
+  const handleCopyYesterday = async (mealType: MealType, label: string) => {
+    try {
+      const today = new Date();
+      const yesterday = new Date(today);
+      yesterday.setDate(yesterday.getDate() - 1);
+
+      const mealRepository = new MealRepository(db);
+      const copied = await mealRepository.copyMealSlotFromDate(
+        yesterday,
+        today,
+        mealType,
+      );
+
+      if (copied === 0) {
+        Alert.alert(
+          "Nothing to copy",
+          `No entries were logged for yesterday's ${label}.`,
+        );
+        return;
+      }
+
+      await triggerSuccessHaptic();
+      await loadDashboard();
+    } catch (err) {
+      Alert.alert(
+        "Copy failed",
+        err instanceof Error ? err.message : "Could not copy yesterday's meal.",
+      );
+    }
+  };
+
+  const handleConfirmSaveAsMeal = async (mealName: string) => {
+    if (!saveMealTarget || savingAsMeal) return;
+
+    const validItems = saveMealTarget.entries
+      .filter((e) => Boolean(e.food_id))
+      .map((e) => ({
+        foodId: e.food_id!,
+        quantityGrams: e.quantity_g,
+      }));
+
+    if (validItems.length === 0) {
+      Alert.alert(
+        "Cannot save meal",
+        "These items reference deleted foods and cannot be saved as a template.",
+      );
+      setSaveMealTarget(null);
+      return;
+    }
+
+    try {
+      setSavingAsMeal(true);
+      const savedMealRepo = new SavedMealRepository(db);
+      await savedMealRepo.createSavedMeal({
+        name: mealName,
+        items: validItems,
+      });
+      await triggerSuccessHaptic();
+      setSaveMealTarget(null);
+      Alert.alert("Saved Meal Created", `"${mealName}" is ready in Saved Meals.`);
+    } catch (err) {
+      Alert.alert(
+        "Save failed",
+        err instanceof Error ? err.message : "Could not save meal.",
+      );
+    } finally {
+      setSavingAsMeal(false);
+    }
+  };
+
   if (loading) {
     return (
       <SafeAreaView
-        className="flex-1 items-center justify-center bg-[#F7F8F5]"
+        className="flex-1 items-center justify-center bg-[#F7F8F5] dark:bg-[#101A15]"
         edges={["top"]}
       >
-        <ActivityIndicator size="large" color="#286B4F" />
-        <Text className="mt-3 text-sm text-[#66736A]">
+        <ActivityIndicator size="large" color={palette.primary} />
+        <Text className="mt-3 text-sm text-[#66736A] dark:text-[#A7B5AA]">
           Loading your dashboard...
         </Text>
       </SafeAreaView>
@@ -467,7 +463,10 @@ export default function HomeScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-[#F7F8F5]" edges={["top"]}>
+    <SafeAreaView
+      className="flex-1 bg-[#F7F8F5] dark:bg-[#101A15]"
+      edges={["top"]}
+    >
       <ScrollView
         className="flex-1"
         contentContainerClassName="px-5 pb-8 pt-5"
@@ -478,34 +477,56 @@ export default function HomeScreen() {
               setRefreshing(true);
               loadDashboard();
             }}
-            tintColor="#286B4F"
+            tintColor={palette.primary}
           />
         }
       >
         {/* Header */}
         <View className="mb-6 flex-row items-center justify-between">
           <View>
-            <Text className="text-sm text-[#66736A]">
+            <Text className="text-sm text-[#66736A] dark:text-[#A7B5AA]">
               YOUR DAILY OVERVIEW
             </Text>
-            <Text className="mt-1 text-2xl font-bold text-[#17231C]">
-              Today's Nutrition
+            <Text className="mt-1 text-2xl font-bold text-[#17231C] dark:text-[#F1F5F2]">
+              Today&apos;s Nutrition
             </Text>
-            <Text className="mt-1 text-sm text-[#66736A]">
+            <Text className="mt-1 text-sm text-[#66736A] dark:text-[#A7B5AA]">
               {new Date().toLocaleDateString("en-IN", {
                 weekday: "long",
                 day: "numeric",
                 month: "long",
               })}
             </Text>
+
+            {bmiStatus && (
+              <Pressable
+                onPress={() => router.push("/(tabs)/progress")}
+                className={`mt-2.5 self-start rounded-full px-3 py-1 ${
+                  bmiStatus.isHealthy
+                    ? "bg-[#E8F2EC] dark:bg-[#203A2C]"
+                    : "bg-[#FFF3DB] dark:bg-[#40331D]"
+                }`}
+              >
+                <Text
+                  className={`text-xs font-semibold ${
+                    bmiStatus.isHealthy
+                      ? "text-[#286B4F] dark:text-[#7BC49A]"
+                      : "text-[#D99A32] dark:text-[#F0B85A]"
+                  }`}
+                >
+                  {bmiStatus.isHealthy ? "Healthy Weight" : bmiStatus.category}{" "}
+                  · BMI {bmiStatus.bmi.toFixed(1)}
+                </Text>
+              </Pressable>
+            )}
           </View>
         </View>
 
         {error ? (
-          <View className="mb-4 rounded-xl bg-white p-4">
-            <Text className="text-sm text-[#C65353]">{error}</Text>
+          <View className="mb-4 rounded-xl bg-white dark:bg-[#18251E] p-4">
+            <Text className="text-sm text-[#C65353] dark:text-[#EF8585]">{error}</Text>
             <Pressable onPress={loadDashboard} className="mt-2">
-              <Text className="font-semibold text-[#286B4F]">
+              <Text className="font-semibold text-[#286B4F] dark:text-[#7BC49A]">
                 Try again
               </Text>
             </Pressable>
@@ -513,18 +534,18 @@ export default function HomeScreen() {
         ) : null}
 
         {/* Calories */}
-        <View className="mb-5 rounded-3xl bg-white p-5">
-          <Text className="text-sm font-semibold text-[#66736A]">
+        <View className="mb-5 rounded-3xl bg-white dark:bg-[#18251E] p-5">
+          <Text className="text-sm font-semibold text-[#66736A] dark:text-[#A7B5AA]">
             DAILY CALORIE GOAL
           </Text>
 
           {goal ? (
             <>
-              <Text className="mt-4 text-4xl font-bold text-[#286B4F]">
+              <Text className="mt-4 text-4xl font-bold text-[#286B4F] dark:text-[#7BC49A]">
                 {Math.round(consumed).toLocaleString("en-IN")}
               </Text>
 
-              <Text className="mt-1 text-sm text-[#66736A]">
+              <Text className="mt-1 text-sm text-[#66736A] dark:text-[#A7B5AA]">
                 kcal consumed
               </Text>
 
@@ -538,16 +559,16 @@ export default function HomeScreen() {
 
               <View className="flex-row justify-between">
                 <View>
-                  <Text className="text-xs text-[#66736A]">
+                  <Text className="text-xs text-[#66736A] dark:text-[#A7B5AA]">
                     Daily target
                   </Text>
-                  <Text className="mt-1 text-base font-bold text-[#17231C]">
+                  <Text className="mt-1 text-base font-bold text-[#17231C] dark:text-[#F1F5F2]">
                     {calorieTarget.toLocaleString("en-IN")} kcal
                   </Text>
                 </View>
 
                 <View className="items-end">
-                  <Text className="text-xs text-[#66736A]">
+                  <Text className="text-xs text-[#66736A] dark:text-[#A7B5AA]">
                     {remaining >= 0 ? "Remaining" : "Exceeded"}
                   </Text>
                   <Text
@@ -561,25 +582,33 @@ export default function HomeScreen() {
                 </View>
               </View>
 
-              <Text className="mt-3 text-xs text-[#929C94]">
+              <Text className="mt-3 text-xs text-[#929C94] dark:text-[#77877B]">
                 {Math.round(caloriePercentage)}% of your daily goal
               </Text>
             </>
           ) : (
             <View className="mt-4">
-              <Text className="text-sm text-[#66736A]">
+              <Text className="text-sm text-[#66736A] dark:text-[#A7B5AA]">
                 No nutrition goal found for today.
               </Text>
-              <Text className="mt-1 text-xs text-[#929C94]">
+              <Text className="mt-1 text-xs text-[#929C94] dark:text-[#77877B]">
                 Complete your profile or configure a daily goal.
               </Text>
+              <Pressable
+                onPress={() => router.push("/onboarding")}
+                className="mt-4 self-start rounded-xl bg-[#286B4F] px-4 py-2.5"
+              >
+                <Text className="text-sm font-semibold text-white">
+                  Set up profile
+                </Text>
+              </Pressable>
             </View>
           )}
         </View>
 
         {/* Macros */}
         <View className="mb-5">
-          <Text className="mb-3 text-lg font-bold text-[#17231C]">
+          <Text className="mb-3 text-lg font-bold text-[#17231C] dark:text-[#F1F5F2]">
             Macronutrients
           </Text>
 
@@ -605,7 +634,7 @@ export default function HomeScreen() {
               />
             </View>
           ) : (
-            <Text className="text-sm text-[#66736A]">
+            <Text className="text-sm text-[#66736A] dark:text-[#A7B5AA]">
               Your macro targets will appear here.
             </Text>
           )}
@@ -621,15 +650,23 @@ export default function HomeScreen() {
         />
         {/* Meals */}
         <View className="mb-3 flex-row items-center justify-between">
-          <Text className="text-lg font-bold text-[#17231C]">
-            Today's meals
+          <Text className="text-lg font-bold text-[#17231C] dark:text-[#F1F5F2]">
+            Today&apos;s meals
           </Text>
 
-          <Pressable onPress={() => router.push("/food")}>
-            <Text className="text-sm font-semibold text-[#286B4F]">
-              Browse foods
-            </Text>
-          </Pressable>
+          <View className="flex-row items-center gap-3">
+            <Pressable onPress={() => router.push("/saved-meals")}>
+              <Text className="text-sm font-semibold text-[#286B4F] dark:text-[#7BC49A]">
+                Saved meals
+              </Text>
+            </Pressable>
+
+            <Pressable onPress={() => router.push("/food")}>
+              <Text className="text-sm font-semibold text-[#286B4F] dark:text-[#7BC49A]">
+                Browse foods
+              </Text>
+            </Pressable>
+          </View>
         </View>
 
         {MEALS.map((meal) => (
@@ -638,13 +675,32 @@ export default function HomeScreen() {
             title={meal.label}
             type={meal.type}
             entries={entries}
-            onAdd={() => router.push("/food")}
+            onAdd={() => {
+              void triggerLightHaptic();
+              router.push({
+                pathname: "/food",
+                params: { mealType: meal.type },
+              });
+            }}
+            onSaveAsMeal={(mealEntries) =>
+              setSaveMealTarget({ label: meal.label, entries: mealEntries })
+            }
+            onCopyYesterday={() => handleCopyYesterday(meal.type, meal.label)}
             onSave={handleUpdateQuantity}
             onDelete={handleDeleteEntry}
           />
         ))}
 
-        <Text className="mt-2 text-center text-xs text-[#929C94]">
+        <SaveMealModal
+          visible={saveMealTarget !== null}
+          defaultName={saveMealTarget ? `My ${saveMealTarget.label}` : ""}
+          itemCount={saveMealTarget?.entries.length ?? 0}
+          saving={savingAsMeal}
+          onCancel={() => setSaveMealTarget(null)}
+          onConfirm={handleConfirmSaveAsMeal}
+        />
+
+        <Text className="mt-2 text-center text-xs text-[#929C94] dark:text-[#77877B]">
           Your nutrition data is stored locally on this device.
         </Text>
       </ScrollView>

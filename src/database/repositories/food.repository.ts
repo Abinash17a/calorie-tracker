@@ -50,9 +50,25 @@ export class FoodRepository {
     const searchTerm = `%${query.trim()}%`;
 
     return this.db.getAllAsync<Food>(
-      `SELECT * FROM foods
-       WHERE name LIKE ?
-       ORDER BY is_favorite DESC, name COLLATE NOCASE
+      `SELECT
+         foods.*,
+         COALESCE(freq.log_count, 0) AS log_count
+       FROM foods
+       LEFT JOIN (
+         SELECT
+           food_id,
+           COUNT(*) AS log_count,
+           MAX(consumed_at) AS last_logged_at
+         FROM meal_entries
+         WHERE food_id IS NOT NULL
+         GROUP BY food_id
+       ) freq ON freq.food_id = foods.id
+       WHERE foods.name LIKE ?
+       ORDER BY
+         COALESCE(freq.log_count, 0) DESC,
+         foods.is_favorite DESC,
+         freq.last_logged_at DESC,
+         foods.name COLLATE NOCASE
        LIMIT ?`,
       searchTerm,
       limit,
@@ -116,5 +132,24 @@ export class FoodRepository {
 
   async deleteServing(servingId: string): Promise<void> {
     await this.db.runAsync(`DELETE FROM food_servings WHERE id = ?`, servingId);
+  }
+
+  async toggleFavorite(id: string): Promise<boolean> {
+    const existing = await this.getById(id);
+    if (!existing) {
+      throw new Error(`Food not found: ${id}`);
+    }
+
+    const nextFavorite = existing.is_favorite === 1 ? 0 : 1;
+    await this.db.runAsync(
+      `UPDATE foods
+       SET is_favorite = ?, updated_at = ?
+       WHERE id = ?`,
+      nextFavorite,
+      new Date().toISOString(),
+      id,
+    );
+
+    return nextFavorite === 1;
   }
 }

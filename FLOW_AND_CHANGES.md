@@ -1,7 +1,8 @@
 # Calorie Tracker — App Flow & Change Log
 
 > Living documentation of the codebase architecture, user/data flows, and verified changes.  
-> **Maintenance rule:** Update this file after every code change once it is complete and verified working (lint + typecheck passing).
+> **Maintenance rule:** Update this file after every code change once it is complete and verified working (lint + typecheck passing).  
+> **Production roadmap:** See [PRODUCTION_CHECKLIST.md](./PRODUCTION_CHECKLIST.md) for remaining production-readiness items.
 
 ---
 
@@ -16,15 +17,17 @@ flowchart TD
     Migrate -- No --> SeedFoods
     V1 --> SeedFoods["seedFoods(): Insert 13 foods if 'food_seed_v1' not set"]
     SeedFoods --> SeedServings["seedFoodServings(): INSERT OR IGNORE 32 servings"]
-    SeedServings --> IndexRoute["src/app/index.tsx -> Redirect to /(tabs)/index"]
-    IndexRoute --> TabsRoot["(tabs) Root Navigator\nsrc/app/(tabs)/_layout.tsx"]
+    SeedServings --> IndexRoute{"src/app/index.tsx\nProfileRepository.getProfile()?"}
+    IndexRoute -- No profile --> Onboarding["Onboarding Screen (/onboarding)\nsrc/app/onboarding/index.tsx"]
+    IndexRoute -- Profile exists --> TabsRoot["(tabs) Root Navigator\nsrc/app/(tabs)/_layout.tsx"]
 
-    TabsRoot --> HomeTab["Home Tab (/(tabs)/index)\nsrc/app/(tabs)/index.tsx"]
-    HomeTab -->|No profile -> tap banner| Onboarding["Onboarding Screen (/onboarding)\nsrc/app/onboarding/index.tsx"]
-    Onboarding -->|Save profile + calculateNutritionTargets()\nSave daily_goals -> router.replace('/food')| FoodList["Food Database Screen (/food)\nsrc/app/(food)/food/index.tsx"]
-    HomeTab -->|Log Food / Browse Foods| FoodList
+    TabsRoot --> HomeTab["Home Tab (/(tabs))\nsrc/app/(tabs)/index.tsx"]
+    HomeTab -->|No goal -> 'Set up profile'| Onboarding
+    Onboarding -->|Upsert profile + calculateNutritionTargets()\nSave daily_goals -> router.replace('/(tabs)')| TabsRoot
+    TabsRoot --> HomeTab
+    HomeTab -->|Log Food / Browse Foods| FoodList["Food Database Screen (/food)\nsrc/app/(food)/food/index.tsx"]
     FoodList -->|Tap food item| FoodDetail["Food Details Screen (/food/[id])\nsrc/app/(food)/food/[id].tsx"]
-    FoodList -->|Tap 'Open Food Diary'| Diary["Food Diary Screen (/diary)\nsrc/app/diary/index.tsx"]
+    FoodList -->|Tap 'Open Food Diary'| Diary["Food Diary Screen (/diary)\nsrc/app/(tabs)/diary.tsx"]
 
     FoodDetail -->|Select serving or enter grams| Calc["calculateNutrition(): Scale per-100g macros"]
     Calc -->|Pick meal type & tap 'Add to Diary'| AddMeal["MealRepository.addMealEntry()\nSave nutrition snapshot to meal_entries"]
@@ -43,14 +46,14 @@ flowchart TD
 
 Expo Router (`src/app/`) drives all navigation inside a root `<Stack screenOptions={{ headerShown: false }} />` wrapped in `<SQLiteProvider databaseName="health.db" onInit={initializeDatabase}>`:
 
-1. **Entry Redirect (`/` → `/(tabs)`)** — [`src/app/index.tsx`](src/app/index.tsx)
-   - Redirects root `/` to `/(tabs)`.
+1. **Entry Gate (`/`)** — [`src/app/index.tsx`](src/app/index.tsx)
+   - Checks `ProfileRepository.getProfile()` on mount: redirects first-time users (no profile) to `/onboarding`, and returning users to `/(tabs)`.
 2. **Tab Navigator (`/(tabs)/*`)** — [`src/app/(tabs)/_layout.tsx`](src/app/(tabs)/_layout.tsx)
    - Bottom tab bar with 4 tabs:
-     - **Home (`/(tabs)`)** — [`src/app/(tabs)/index.tsx`](src/app/(tabs)/index.tsx): Loads today's `DailyGoal`, `MealEntry` rows, and `WaterRepository.getTotalForDate` on focus (with pull-to-refresh); renders daily calorie goal progress bar, `MacroCard` breakdowns (Protein, Carbs, Fat), [`WaterTracker`](src/components/common/WaterTracker.tsx) (+250/+500 ml quick log toward 2500 ml goal), and `MealSection` lists (`Breakfast`, `Lunch`, `Dinner`, `Snacks`) with `+ Add food` (`/food`), inline quantity editing (`MealRepository.updateMealEntryQuantity`), and entry deletion (`MealRepository.deleteMealEntry`).
-     - **Diary (`/diary`)** — [`src/app/(tabs)/diary.tsx`](src/app/(tabs)/diary.tsx): Placeholder screen *(note: [`src/app/diary/index.tsx`](src/app/diary/index.tsx) also currently maps to `/diary`)*.
+     - **Home (`/(tabs)`)** — [`src/app/(tabs)/index.tsx`](src/app/(tabs)/index.tsx): Loads today's `DailyGoal`, `MealEntry` rows, `WaterRepository` logs/total, and `SettingsRepository.getWaterGoal()` on focus (with pull-to-refresh); renders daily calorie goal progress bar (or `"Set up profile"` CTA to `/onboarding`), `MacroCard` breakdowns, [`WaterTracker`](src/components/common/WaterTracker.tsx) (+250/+500 ml, custom ml, delete, editable goal), and `MealSection` lists (`Breakfast`, `Lunch`, `Dinner`, `Snacks`) with `+ Add food` (`/food`), inline quantity editing, and entry deletion.
+     - **Diary (`/diary`)** — [`src/app/(tabs)/diary.tsx`](src/app/(tabs)/diary.tsx): Multi-day journal with prev/next date navigation, daily goal progress bar, macro summary, and meal-grouped inline edit/delete + `+ Add food` with `mealType`.
      - **Progress (`/progress`)** — [`src/app/(tabs)/progress.tsx`](src/app/(tabs)/progress.tsx): Tracks current vs. target weight, goal progress bar, weight logging (`WeightRepository.addWeightLog`), full weight history list (keeping multiple same-day entries with timestamps), and [`WeightTrendChart`](src/components/common/WeightTrendChart.tsx) (shows one point per day using the latest daily entry, calculates change from first to latest displayed day, period filters `7D`/`30D`/`3M`/`6M`/`ALL` rendered with `react-native-svg`).
-     - **Settings (`/settings`)** — [`src/app/(tabs)/settings.tsx`](src/app/(tabs)/settings.tsx): Placeholder screen.
+     - **Settings (`/settings`)** — [`src/app/(tabs)/settings.tsx`](src/app/(tabs)/settings.tsx): Profile summary + `"Edit Profile"` (`/onboarding`), editable daily calorie/macro targets (`manual` vs `Reset to Auto`), daily water goal presets/input (`SettingsRepository`), backup status + `"Back Up Now"` + `"Restore"` (`expo-document-picker` + `restoreBackupFromUri`) + Android SAF folder picker, data reset (`clearUserData`), and app info/disclaimer.
 2. **Food Database (`/food`)** — [`src/app/(food)/food/index.tsx`](src/app/(food)/food/index.tsx)
    - On mount, loads up to `1000` foods via `FoodRepository.searchFoods("", 1000)`.
    - Derives sorted category pills (`All`, plus unique `food.category` values).
@@ -75,7 +78,8 @@ Expo Router (`src/app/`) drives all navigation inside a root `<Stack screenOptio
 
 5. **Onboarding (`/onboarding`)** — [`src/app/onboarding/index.tsx`](src/app/onboarding/index.tsx)
    - 3-step profile setup wizard: Step 1 (optional name, age `18–100`, gender), Step 2 (height cm, current weight kg, target weight kg), Step 3 (activity level, fitness goal).
-   - On completion, saves the profile via `ProfileRepository.saveProfile`, reloads it, computes daily calorie/macro targets via `calculateNutritionTargets`, persists today's `"automatic"` targets via `DailyGoalRepository.saveGoal`, and navigates to `/food` with `router.replace("/food")`.
+   - Loads any existing profile on mount to prefill fields and reuses its `id` on save (`ON CONFLICT(id) DO UPDATE`) instead of creating duplicate rows.
+   - On completion, saves the profile via `ProfileRepository.saveProfile`, computes daily calorie/macro targets via `calculateNutritionTargets`, persists today's `"automatic"` targets via `DailyGoalRepository.saveGoal`, and navigates to `/(tabs)` with `router.replace("/(tabs)")`.
 
 ---
 
@@ -93,7 +97,7 @@ Expo Router (`src/app/`) drives all navigation inside a root `<Stack screenOptio
 | `foods` | Food catalog (per-100g nutrition, custom/favorite flags) | Active (`FoodRepository`, `/food`, `/food/[id]`) |
 | `food_servings` | Preset serving sizes per food (`ON DELETE CASCADE`) | Active (`FoodRepository`, `/food/[id]`) |
 | `meal_entries` | Logged meals storing **snapshot** nutrition values at log time | Active (`MealRepository`, `/food/[id]`, `/diary`) |
-| `app_settings` | Key-value store (tracks `food_seed_v1 = "completed"`) | Active (`seedFoods`) |
+| `app_settings` | Key-value store (`food_seed_v1`, `water_daily_goal_ml`, `last_backup_at`, `backup_saf_directory_uri`) | Active (`seedFoods`, `SettingsRepository`, `backup.service`) |
 | `user_profile` | User biometrics & fitness goal | Active (`ProfileRepository`, `/onboarding`) |
 | `daily_goals` | Date-effective calorie/macro targets | Active (`DailyGoalRepository`, `/onboarding`) |
 | `saved_meals` | Reusable meal templates | Schema ready (not yet wired to UI) |
@@ -111,36 +115,48 @@ Expo Router (`src/app/`) drives all navigation inside a root `<Stack screenOptio
 
 ```text
 .
-├── app.json                                  # Expo config (Android package, expo-sqlite plugin, typedRoutes, reactCompiler)
+├── app.json                                  # Expo config (iOS bundleId, Android package, splash #F7F8F5, expo-sqlite)
+├── eas.json                                  # EAS Build profiles (development, preview APK, production)
+├── PRIVACY_POLICY.md                         # Offline-first local SQLite privacy policy & disclaimer
 ├── babel.config.js                           # NativeWind JSX transform & babel preset
+├── eslint.config.js                          # Expo flat ESLint config (`npx expo lint`)
 ├── metro.config.js                           # NativeWind Metro wrapper for global.css
 ├── tailwind.config.js                        # Tailwind content globs & brand/app/content color tokens
 ├── global.css                                # Tailwind base/components/utilities directives
+├── jest.config.js                            # Jest Expo preset & @/* moduleNameMapper
 ├── nativewind-env.d.ts                       # NativeWind TypeScript types
 ├── tsconfig.json                             # Strict TS + @/* path alias to ./src/*
 └── src/
     ├── app/
     │   ├── _layout.tsx                       # RootLayout: SQLiteProvider + Stack navigator
-    │   ├── index.tsx                         # Redirects '/' -> '/(tabs)'
+    │   ├── index.tsx                         # Redirects '/' -> '/(tabs)' or '/onboarding'
+    │   ├── guide.tsx                         # Post-onboarding Quick Tour & tab guide screen
     │   ├── (tabs)/
     │   │   ├── _layout.tsx                   # Bottom tab navigator (Home, Diary, Progress, Settings)
     │   │   ├── index.tsx                     # Home tab ('/'): today's calorie/macro summary & meal logging
-    │   │   ├── diary.tsx                     # Diary tab placeholder ('/diary')
+    │   │   ├── diary.tsx                     # Diary tab ('/diary'): multi-day journal & meal CRUD
     │   │   ├── progress.tsx                  # Progress tab ('/progress'): weight tracker, trend chart & history
-    │   │   └── settings.tsx                  # Settings tab placeholder ('/settings')
-    │   ├── (food)/food/
-    │   │   ├── index.tsx                     # Food Database search & category filter screen
-    │   │   └── [id].tsx                      # Food Details, serving/gram selector, Add to Meal
-    │   ├── diary/
-    │   │   └── index.tsx                     # Standalone Food Diary (totals, meal groups, edit/delete)
+    │   │   └── settings.tsx                  # Settings tab ('/settings'): profile, goals, water, backups & reset
+    │   ├── (food)/
+    │   │   ├── saved-meals.tsx               # Saved Meals builder & 1-tap diary logger
+    │   │   └── food/
+    │   │       ├── index.tsx                 # Food Database search, favorites & category filter
+    │   │       ├── create.tsx                # Create Custom Food form (+ optional serving)
+    │   │       └── [id].tsx                  # Food Details, favorite/serving CRUD, Add to Meal
     │   └── onboarding/
     │       └── index.tsx                     # 3-step onboarding form saving to user_profile
     ├── components/
     │   └── common/
+    │       ├── AppErrorBoundary.tsx          # Global React ErrorBoundary with recovery reload action
+    │       ├── AutoBackupManager.tsx         # Foreground/startup 15-day SQLite auto-backup trigger
+    │       ├── MealEntryRow.tsx              # Shared inline-editable/deletable meal entry row
+    │       ├── SaveMealModal.tsx             # Cross-platform modal to name & save a meal template
     │       ├── WaterTracker.tsx              # Daily water intake progress card (+250/+500 ml)
     │       └── WeightTrendChart.tsx          # Period-filtered SVG weight trend line chart
     ├── database/
-    │   ├── databses.ts                       # initializeDatabase (pragmas, version check, migrations, seeds)
+    │   ├── database.ts                       # initializeDatabase (pragmas, version check, migrations, seeds)
+    │   ├── backup/
+    │   │   └── backup.service.ts             # WAL-safe backupDatabaseAsync, integrity check, 3-file rotation, SAF mirror
     │   ├── migrations/
     │   │   └── 001_initial_schema.ts         # v1 SQLite schema & indexes
     │   ├── repositories/
@@ -148,22 +164,32 @@ Expo Router (`src/app/`) drives all navigation inside a root `<Stack screenOptio
     │   │   ├── food.repository.ts            # Food & serving queries/mutations
     │   │   ├── meal.repository.ts            # Meal entry CRUD, date-range & 7-day summary queries
     │   │   ├── profile.repository.ts         # UserProfile read & upsert queries
+    │   │   ├── saved-meal.repository.ts      # SavedMeal CRUD & 1-tap diary logging
+    │   │   ├── settings.repository.ts        # App settings (water goal, last_backup_at, SAF folder URI)
     │   │   ├── water.repository.ts           # WaterLog add/list/daily-total/delete queries
     │   │   └── weight.repository.ts          # WeightLog add/list/latest/delete queries
     │   └── seed/
-    │       ├── foods.seed.ts                 # INITIAL_FOODS (13 foods)
-    │       ├── seed-food.ts                  # Idempotent food seeder using app_settings
-    │       ├── servings.seed.ts              # INITIAL_FOOD_SERVINGS (32 serving presets)
+    │       ├── foods.seed.ts                 # INITIAL_FOODS (63 IFCT/USDA verified foods)
+    │       ├── seed-food.ts                  # Idempotent food seeder (`food_seed_v3`)
+    │       ├── servings.seed.ts              # INITIAL_FOOD_SERVINGS presets
     │       └── seed-servings.ts              # Idempotent serving seeder (INSERT OR IGNORE)
     ├── features/
     │   ├── food/food.types.ts                # Food, CreateCustomFoodInput, FoodServing
-    │   ├── meals/meal.types.ts               # MealType, MealEntry
+    │   ├── meals/
+    │   │   ├── meal.types.ts                 # MealType, MealEntry
+    │   │   └── saved-meal.types.ts           # SavedMeal, SavedMealItemDetail, SavedMealWithItems
+    │   ├── notifications/
+    │   │   └── reminders.service.ts          # Local daily meal & water notification scheduler
     │   ├── nutrition/
+    │   │   ├── bmi.utils.ts                  # calculateBmi, getBmiAssessment, getHealthyWeightRangeKg
     │   │   ├── nutrition.utils.ts            # calculateNutrition (per-100g scaling)
     │   │   └── goal-calculator.ts            # calculateNutritionTargets (Mifflin-St Jeor)
     │   └── profile/profile.types.ts          # UserProfile, Gender, ActivityLevel, FitnessGoal, NutritionTargets
-    └── theme/
-        └── colors.ts                         # Light & dark theme palettes (used alongside NativeWind classes)
+    ├── theme/
+    │   ├── colors.ts                         # Light & dark theme palettes
+    │   └── ThemeProvider.tsx                 # Persisted System/Light/Dark theme provider + useAppTheme
+    └── utils/
+        └── haptics.ts                        # Safe expo-haptics wrappers (light, success, selection)
 ```
 
 ---
@@ -253,3 +279,128 @@ Implemented on top of `5cfbde4 Initial commit`:
 - **Files touched:** [src/app/(tabs)/index.tsx](src/app/(tabs)/index.tsx#L317-L320), plus documented [WaterTracker.tsx](src/components/common/WaterTracker.tsx) and [water.repository.ts](src/database/repositories/water.repository.ts)
 - **What changed:** Removed duplicated `setGoal` / `setEntries` / `setWaterTotal` calls in `loadDashboard` where a copy referenced non-existent `mealEntries` instead of `dailyEntries`.
 - **Verification:** `npx tsc --noEmit` passed with exit code `0`.
+
+### `2026-12-11` — First-Launch Onboarding Gate & Onboarding Profile Upsert
+- **Files touched:** [src/app/index.tsx](src/app/index.tsx), [src/app/onboarding/index.tsx](src/app/onboarding/index.tsx), [src/app/(tabs)/index.tsx](src/app/(tabs)/index.tsx#L569-L583), [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md)
+- **What changed:**
+  - Updated `src/app/index.tsx` to check `ProfileRepository.getProfile()` on startup and redirect users with no profile to `/onboarding`, or existing users to `/(tabs)`.
+  - Added a `"Set up profile"` CTA button in `HomeScreen` when no daily nutrition goal is found.
+  - Updated `OnboardingScreen` to load and prefill any existing profile on mount, reuse its `id` on `saveProfile` so edits upsert instead of inserting duplicate rows, and navigate to `/(tabs)` via `router.replace("/(tabs)")` after saving.
+- **Verification:** `npx tsc --noEmit` passed with exit code `0`.
+
+### `2026-12-11` — 15-Day Automatic Local SQLite Backup Service
+- **Files touched:** [src/database/backup/backup.service.ts](src/database/backup/backup.service.ts), [src/components/common/AutoBackupManager.tsx](src/components/common/AutoBackupManager.tsx), [src/database/repositories/settings.repository.ts](src/database/repositories/settings.repository.ts), [src/app/_layout.tsx](src/app/_layout.tsx)
+- **What changed:**
+  - Added `backup.service.ts` (`runAutoBackupIfDue`, `createBackup`, `isBackupDue`, `listBackups`, `pickAndroidBackupDirectory`) using `expo-sqlite`'s `backupDatabaseAsync` into a staged `.tmp` file, `PRAGMA integrity_check` verification, atomic move into `Paths.document/backups`, 3-backup rotation (`MAX_BACKUPS = 3`), and optional Android SAF mirroring (`backup_saf_directory_uri`).
+  - Added `last_backup_at` and `backup_saf_directory_uri` helpers to `SettingsRepository`.
+  - Mounted `AutoBackupManager` inside `SQLiteProvider` in `RootLayout` to check every 15 days on app mount and foreground (`AppState` → `"active"`).
+- **Verification:** `npx tsc --noEmit` passed with exit code `0`.
+
+### `2026-12-11` — Build Settings Tab & Restore/Reset Flows
+- **Files touched:** [src/app/(tabs)/settings.tsx](src/app/(tabs)/settings.tsx), [src/database/backup/backup.service.ts](src/database/backup/backup.service.ts), [src/database/databses.ts](src/database/databses.ts), [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md)
+- **What changed:**
+  - Exported `DATABASE_VERSION` from `databses.ts` and added `restoreBackupFromUri` (validates `PRAGMA integrity_check`, `user_version`, and core tables, creates a pre-restore safety backup, and restores via `backupDatabaseAsync`) and `clearUserData` to `backup.service.ts`.
+  - Built `SettingsScreen` with profile summary + `"Edit Profile"`, manual/automatic nutrition target editing, water goal presets/custom input, backup status + `"Back Up Now"` + `"Restore"` (`expo-document-picker`) + Android SAF folder picker, data clear/reset actions, and version/nutrition disclaimer.
+- **Verification:** `npx tsc --noEmit` passed with exit code `0`.
+
+### `2026-12-11` — Add Update Confirmation Alerts in Settings (`src/app/(tabs)/settings.tsx`)
+- **Files touched:** [src/app/(tabs)/settings.tsx](src/app/(tabs)/settings.tsx#L158-L295)
+- **What changed:** Added confirmation `Alert.alert` dialogs before applying updates in `SettingsScreen` (manual nutrition targets, automatic target reset, daily water goal, and clearing the external backup folder), explicitly listing the exact values being updated.
+- **Verification:** `npx tsc --noEmit` passed with exit code `0`.
+
+### `2026-12-11` — Fix Expo Go Backup Path Encoding in `backup.service.ts`
+- **Files touched:** [src/database/backup/backup.service.ts](src/database/backup/backup.service.ts#L150-L250)
+- **What changed:** Replaced `uriToFsPath` (`decodeURI`, which left `%40` / `%2F` encoded in Expo Go document paths) with `expo-sqlite` default-directory staging (`openDatabaseAsync` → `backupDatabaseAsync` → `PRAGMA integrity_check` → `serializeAsync` → `deleteDatabaseAsync`) and `File.write` + `File.move` inside `Paths.document/backups`. Also updated `restoreBackupFromUri` to load picked files via `File.bytes()` + `deserializeDatabaseAsync` so neither backup nor restore depends on `file://` path decoding.
+- **Verification:** `npx tsc --noEmit` passed with exit code `0`.
+
+### `2026-12-11` — Add Unit & SQLite Repository Integration Test Suite
+- **Files touched:** [jest.config.js](jest.config.js), [package.json](package.json), [package-lock.json](package-lock.json), [src/database/__tests__/test-db.ts](src/database/__tests__/test-db.ts), [nutrition.utils.test.ts](src/features/nutrition/__tests__/nutrition.utils.test.ts), [goal-calculator.test.ts](src/features/nutrition/__tests__/goal-calculator.test.ts), [date-utils.test.ts](src/database/repositories/__tests__/date-utils.test.ts), [meal.repository.test.ts](src/database/repositories/__tests__/meal.repository.test.ts), [daily-goal.repository.test.ts](src/database/repositories/__tests__/daily-goal.repository.test.ts), [weight.repository.test.ts](src/database/repositories/__tests__/weight.repository.test.ts), [water.repository.test.ts](src/database/repositories/__tests__/water.repository.test.ts), [settings.repository.test.ts](src/database/repositories/__tests__/settings.repository.test.ts), [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md)
+- **What changed:**
+  - Installed `jest-expo`, `jest`, and `@types/jest`, configured `jest.config.js` and `npm test`, and built an in-memory SQLite test harness (`test-db.ts`) powered by Node 22's `node:sqlite` + `migrateToV1`.
+  - Added 8 test suites (18 tests) covering `calculateNutrition`, `calculateNutritionTargets`, `getLocalDateString`, and real SQLite CRUD/constraint tests for `MealRepository`, `DailyGoalRepository`, `WeightRepository`, `WaterRepository`, `SettingsRepository`, and `ProfileRepository`.
+- **Verification:** `npx tsc --noEmit` passed with exit code `0`; `npm test` passed (`Test Suites: 8 passed, 8 total`, `Tests: 18 passed, 18 total`).
+
+### `2026-12-11` — Production Cleanup (Routing, Shared Meal Row, Weight Delete, ErrorBoundary & Logs)
+- **Files touched:** [src/app/_layout.tsx](src/app/_layout.tsx), [src/app/(tabs)/index.tsx](src/app/(tabs)/index.tsx), [src/app/(tabs)/diary.tsx](src/app/(tabs)/diary.tsx), [src/app/(tabs)/progress.tsx](src/app/(tabs)/progress.tsx), [src/app/(food)/food/index.tsx](src/app/(food)/food/index.tsx), [src/components/common/AppErrorBoundary.tsx](src/components/common/AppErrorBoundary.tsx), [src/components/common/MealEntryRow.tsx](src/components/common/MealEntryRow.tsx), [src/database/databses.ts](src/database/databses.ts), [src/database/seed/seed-food.ts](src/database/seed/seed-food.ts), [src/database/seed/seed-servings.ts](src/database/seed/seed-servings.ts), [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md)
+- **What changed:**
+  - Removed duplicate legacy `src/app/diary/index.tsx` and unused empty `src/app/meals/` directory so `src/app/(tabs)/diary.tsx` is the sole `/diary` route.
+  - Extracted shared `MealEntryRow` into `src/components/common/MealEntryRow.tsx` (resetting `quantity` to `String(entry.quantity_g)` on edit/cancel) and updated Home's `+ Add food` button to pass `{ pathname: "/food", params: { mealType: meal.type } }`.
+  - Wired `WeightRepository.deleteWeightLog` with a confirmation `Alert.alert` in `ProgressScreen` (`src/app/(tabs)/progress.tsx`) so users can delete weight check-in entries.
+  - Added `AppErrorBoundary` (`src/components/common/AppErrorBoundary.tsx`) wrapping `SQLiteProvider` in `RootLayout` (`src/app/_layout.tsx`) and removed verbose debug `console.log` calls in DB init, seeders, and the food screen.
+- **Verification:** `npx tsc --noEmit` passed with exit code `0`; `npm test` passed (`Test Suites: 8 passed, 8 total`, `Tests: 18 passed, 18 total`).
+
+### `2026-12-11` — Custom Foods, Servings, Favorites, Expanded Catalog & Saved Meals
+- **Files touched:** [src/database/repositories/food.repository.ts](src/database/repositories/food.repository.ts), [src/database/repositories/saved-meal.repository.ts](src/database/repositories/saved-meal.repository.ts), [src/features/meals/saved-meal.types.ts](src/features/meals/saved-meal.types.ts), [src/database/seed/foods.seed.ts](src/database/seed/foods.seed.ts), [src/database/seed/servings.seed.ts](src/database/seed/servings.seed.ts), [src/database/seed/seed-food.ts](src/database/seed/seed-food.ts), [src/app/(food)/food/index.tsx](src/app/(food)/food/index.tsx), [src/app/(food)/food/create.tsx](src/app/(food)/food/create.tsx), [src/app/(food)/food/[id].tsx](src/app/(food)/food/[id].tsx), [src/app/(food)/saved-meals.tsx](src/app/(food)/saved-meals.tsx), [src/app/(tabs)/index.tsx](src/app/(tabs)/index.tsx), [src/database/repositories/__tests__/food.repository.test.ts](src/database/repositories/__tests__/food.repository.test.ts), [src/database/repositories/__tests__/saved-meal.repository.test.ts](src/database/repositories/__tests__/saved-meal.repository.test.ts), [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md)
+- **What changed:**
+  - Added `FoodRepository.toggleFavorite` and expanded `foods.seed.ts` + `servings.seed.ts` to 41 verified everyday staples (`food_seed_v2`, `data_source = "usda-fdc"`, preserving custom foods and `is_favorite` flags on upgrade).
+  - Created `src/app/(food)/food/create.tsx` for custom food creation (with optional default serving) and wired `Favorites` filtering, inline heart toggling, custom food deletion, and `+ Add Serving` / delete serving into `src/app/(food)/food/index.tsx` and `[id].tsx`.
+  - Built `SavedMealRepository` (`createSavedMeal`, `getAllSavedMeals`, `logSavedMealToDiary`, `deleteSavedMeal`) and `src/app/(food)/saved-meals.tsx` with a meal builder and 1-tap diary logging, plus a `"Saved meals"` shortcut on Home and Food Database.
+  - Added integration tests for `FoodRepository` and `SavedMealRepository`.
+- **Verification:** `npx tsc --noEmit` passed with exit code `0`; `npm test` passed (`Test Suites: 10 passed, 10 total`, `Tests: 22 passed, 22 total`).
+
+### `2026-12-11` — Indian Standards Food Catalog, Frequency-First Sorting & Inline Custom Food Deletion
+- **Files touched:** [src/database/seed/foods.seed.ts](src/database/seed/foods.seed.ts), [src/database/seed/servings.seed.ts](src/database/seed/servings.seed.ts), [src/database/seed/seed-food.ts](src/database/seed/seed-food.ts), [src/features/food/food.types.ts](src/features/food/food.types.ts), [src/database/repositories/food.repository.ts](src/database/repositories/food.repository.ts), [src/app/(food)/food/index.tsx](src/app/(food)/food/index.tsx), [src/database/repositories/__tests__/food.repository.test.ts](src/database/repositories/__tests__/food.repository.test.ts)
+- **What changed:**
+  - Added 22 Indian standard foods (`Indian Staples`, `Dal & Curries`, `Oils & Fats`, `Dairy`, `Snacks`, `Pulses`, `Beverages`) with IFCT/ICMR-NIN home-cooked nutrition values and Indian serving presets (`1 phulka`, `1 katori`, `1 paratha`, `1 dosa`, `1 glass`, etc.) in `foods.seed.ts` and `servings.seed.ts`, bumping `seed-food.ts` to `food_seed_v3` (`ifct-usda`).
+  - Updated `FoodRepository.searchFoods` to join `meal_entries` log counts (`log_count`) and sort frequently logged foods first, followed by favorites, most recently logged, and alphabetical order.
+  - Updated `src/app/(food)/food/index.tsx` with `Frequent` and `Custom` filter chips, `Xx` frequency badges, frequency-first sorting, and direct `Trash2` custom food deletion with confirmation `Alert.alert`.
+  - Updated `food.repository.test.ts` to verify the 63-item Indian + USDA catalog and frequency-first ordering.
+- **Verification:** `npx tsc --noEmit` passed with exit code `0`; `npm test` passed (`Test Suites: 10 passed, 10 total`, `Tests: 23 passed, 23 total`).
+
+### `2026-12-11` — Rename `database.ts` & Configure Expo ESLint
+- **Files touched:** [src/database/database.ts](src/database/database.ts), [src/app/_layout.tsx](src/app/_layout.tsx), [src/database/backup/backup.service.ts](src/database/backup/backup.service.ts), [eslint.config.js](eslint.config.js), [package.json](package.json), [package-lock.json](package-lock.json), [src/app/(food)/food/[id].tsx](src/app/(food)/food/[id].tsx), [src/app/(tabs)/index.tsx](src/app/(tabs)/index.tsx), [src/app/onboarding/index.tsx](src/app/onboarding/index.tsx), [src/components/common/WaterTracker.tsx](src/components/common/WaterTracker.tsx), [src/database/__tests__/test-db.ts](src/database/__tests__/test-db.ts), [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md)
+- **What changed:**
+  - Renamed `src/database/databses.ts` → `src/database/database.ts` and updated imports in `src/app/_layout.tsx` and `src/database/backup/backup.service.ts`.
+  - Installed `eslint` + `eslint-config-expo` via `npx expo install`, added `eslint.config.js`, and resolved all lint errors/warnings (`react-hooks/set-state-in-effect`, `react/no-unescaped-entities`, unused `COLORS`, and test `require()` overrides).
+- **Verification:** `npx expo lint` passed with exit code `0` (0 errors, 0 warnings); `npx tsc --noEmit` passed with exit code `0`; `npm test` passed (`Test Suites: 10 passed, 10 total`, `Tests: 23 passed, 23 total`).
+
+### `2026-12-11` — Prune Dependencies, Clean `app.json`, Add `eas.json` & `PRIVACY_POLICY.md`
+- **Files touched:** [package.json](package.json), [package-lock.json](package-lock.json), [app.json](app.json), [eas.json](eas.json), [PRIVACY_POLICY.md](PRIVACY_POLICY.md), [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md)
+- **What changed:**
+  - Uninstalled 11 unused packages (`@expo/ui`, `@hookform/resolvers`, `expo-glass-effect`, `expo-notifications`, `expo-web-browser`, `react-hook-form`, `zod`, `zustand`, `expo-symbols`, `expo-device`, `expo-image`) while keeping `expo-document-picker` for Settings Restore.
+  - Updated `app.json` (splash `#F7F8F5`, adaptive icon `#E8F2EC`, removed `web`, added `ios.bundleIdentifier`).
+  - Added `eas.json` (`development`, `preview`, `production` profiles) and `PRIVACY_POLICY.md` for store submission.
+- **Verification:** `npx expo lint` passed with exit code `0` (0 errors, 0 warnings); `npx tsc --noEmit` passed with exit code `0`; `npm test` passed (`Test Suites: 10 passed, 10 total`, `Tests: 23 passed, 23 total`).
+
+### `2026-12-11` — Expo Doctor Fixes (`app.json` & SDK 58 Patch Alignment)
+- **Files touched:** [app.json](app.json), [package.json](package.json), [package-lock.json](package-lock.json)
+- **What changed:** Removed deprecated `"newArchEnabled": true` from `app.json` and ran `npx expo install --fix` to align 14 Expo/React Native packages to SDK 58's expected patch/minor versions.
+- **Verification:** `npx expo-doctor` passed (`20/20 checks passed`); `npx expo lint` passed (exit code `0`); `npx tsc --noEmit` passed (exit code `0`); `npm test` passed (`Test Suites: 10 passed, 10 total`, `Tests: 23 passed, 23 total`).
+
+### `2026-12-11` — UI Polish (`SafeAreaView` on Food Details & `Droplets` Icon in Water Tracker)
+- **Files touched:** [src/app/(food)/food/[id].tsx](src/app/(food)/food/[id].tsx), [src/components/common/WaterTracker.tsx](src/components/common/WaterTracker.tsx)
+- **What changed:**
+  - Wrapped loading, error, and main views in `FoodDetailsScreen` (`src/app/(food)/food/[id].tsx`) with `SafeAreaView` from `react-native-safe-area-context`.
+  - Replaced the raw `💧` emoji in `WaterTracker.tsx` with a `Droplets` icon (`lucide-react-native`) inside a `#EBF3FA` rounded badge.
+- **Verification:** `npx expo lint` passed (exit code `0`, 0 errors, 0 warnings); `npx tsc --noEmit` passed (exit code `0`); `npm test` passed (`Test Suites: 10 passed, 10 total`, `Tests: 23 passed, 23 total`).
+
+### `2026-12-11` — Save as Meal, Copy Yesterday, Haptics, Dark Mode & Daily Reminders
+- **Files touched:** [package.json](package.json), [package-lock.json](package-lock.json), [src/theme/colors.ts](src/theme/colors.ts), [src/theme/ThemeProvider.tsx](src/theme/ThemeProvider.tsx), [src/utils/haptics.ts](src/utils/haptics.ts), [src/features/notifications/reminders.service.ts](src/features/notifications/reminders.service.ts), [src/database/repositories/settings.repository.ts](src/database/repositories/settings.repository.ts), [src/database/repositories/meal.repository.ts](src/database/repositories/meal.repository.ts), [src/components/common/SaveMealModal.tsx](src/components/common/SaveMealModal.tsx), [src/components/common/MealEntryRow.tsx](src/components/common/MealEntryRow.tsx), [src/components/common/WaterTracker.tsx](src/components/common/WaterTracker.tsx), [src/app/_layout.tsx](src/app/_layout.tsx), [src/app/(tabs)/_layout.tsx](src/app/(tabs)/_layout.tsx), [src/app/(tabs)/index.tsx](src/app/(tabs)/index.tsx), [src/app/(tabs)/diary.tsx](src/app/(tabs)/diary.tsx), [src/app/(tabs)/progress.tsx](src/app/(tabs)/progress.tsx), [src/app/(tabs)/settings.tsx](src/app/(tabs)/settings.tsx), [src/app/(food)/food/index.tsx](src/app/(food)/food/index.tsx), [src/app/(food)/food/[id].tsx](src/app/(food)/food/[id].tsx), [src/app/(food)/food/create.tsx](src/app/(food)/food/create.tsx), [src/app/(food)/saved-meals.tsx](src/app/(food)/saved-meals.tsx), [src/database/repositories/__tests__/meal.repository.test.ts](src/database/repositories/__tests__/meal.repository.test.ts), [src/database/repositories/__tests__/settings.repository.test.ts](src/database/repositories/__tests__/settings.repository.test.ts)
+- **What changed:**
+  - Installed `expo-haptics` and `expo-notifications` via `npx expo install`.
+  - Added `MealRepository.copyMealSlotFromDate`, `SaveMealModal`, `"Save meal"` on populated meal cards, and `"Copy yesterday"` / `"Copy previous day"` on empty meal slots in Home (`index.tsx`) and Diary (`diary.tsx`).
+  - Added `src/utils/haptics.ts` and wired light/success/selection haptics into water logging, favorite toggling, food/meal logging, copying meals, theme switching, and reminder toggles.
+  - Built `ThemeProvider.tsx` (persisting `system`/`light`/`dark` in `SettingsRepository`, syncing NativeWind `setColorScheme` and `StatusBar`), styled screens with `dark:` classes + `palette`, and added the **Appearance** selector in Settings.
+  - Built `reminders.service.ts` scheduling daily local notifications for meals (9:00 AM, 1:30 PM, 8:00 PM) and water (10:30 AM, 3:00 PM, 6:30 PM) with **Daily Reminders** switches in Settings.
+  - Added repository unit tests for `copyMealSlotFromDate`, `getThemePreference`/`saveThemePreference`, and `getReminderPreferences`/`saveReminderPreferences`.
+- **Verification:** `npx expo lint` passed (exit code `0`, 0 errors, 0 warnings); `npx tsc --noEmit` passed (exit code `0`); `npm test` passed (`Test Suites: 10 passed, 10 total`, `Tests: 24 passed, 24 total`).
+
+### `2026-12-11` — Full Dark Mode Pass Across All Screens & Charts
+- **Files touched:** [src/app/(tabs)/index.tsx](src/app/(tabs)/index.tsx), [src/app/(tabs)/diary.tsx](src/app/(tabs)/diary.tsx), [src/app/(tabs)/progress.tsx](src/app/(tabs)/progress.tsx), [src/app/(tabs)/settings.tsx](src/app/(tabs)/settings.tsx), [src/app/(food)/food/index.tsx](src/app/(food)/food/index.tsx), [src/app/(food)/food/[id].tsx](src/app/(food)/food/[id].tsx), [src/app/(food)/food/create.tsx](src/app/(food)/food/create.tsx), [src/app/(food)/saved-meals.tsx](src/app/(food)/saved-meals.tsx), [src/app/onboarding/index.tsx](src/app/onboarding/index.tsx), [src/components/common/WaterTracker.tsx](src/components/common/WaterTracker.tsx), [src/components/common/WeightTrendChart.tsx](src/components/common/WeightTrendChart.tsx), [src/components/common/MealEntryRow.tsx](src/components/common/MealEntryRow.tsx), [src/components/common/AppErrorBoundary.tsx](src/components/common/AppErrorBoundary.tsx)
+- **What changed:**
+  - Added `dark:` background, surface (`#18251E`), secondary (`#223128`), border (`#2A3A30`), and text (`#F1F5F2`, `#A7B5AA`, `#7BC49A`) classes across all cards, headings, chips, inputs, and buttons.
+  - Updated `WeightTrendChart.tsx` SVG gridlines, axis labels, gradient/stroke, and points to use `palette` from `useAppTheme()`, and wired `useAppTheme()` into `(food)` screens and `diary.tsx` navigation icons.
+- **Verification:** `npx expo lint` passed (exit code `0`, 0 errors, 0 warnings); `npx tsc --noEmit` passed (exit code `0`); `npm test` passed (`Test Suites: 10 passed, 10 total`, `Tests: 24 passed, 24 total`).
+
+### `2026-12-11` — BMI Healthy-Weight Assessment & Post-Onboarding App Guide
+- **Files touched:** [src/features/nutrition/bmi.utils.ts](src/features/nutrition/bmi.utils.ts), [src/features/nutrition/__tests__/bmi.utils.test.ts](src/features/nutrition/__tests__/bmi.utils.test.ts), [src/app/guide.tsx](src/app/guide.tsx), [src/app/onboarding/index.tsx](src/app/onboarding/index.tsx), [src/app/(tabs)/progress.tsx](src/app/(tabs)/progress.tsx), [src/app/(tabs)/settings.tsx](src/app/(tabs)/settings.tsx)
+- **What changed:**
+  - Added `calculateBmi`, `getBmiAssessment` (WHO Underweight / Healthy / Overweight / Obese), and `getHealthyWeightRangeKg` in `bmi.utils.ts` with unit tests.
+  - Added live **BMI & Healthy Weight Check** cards in Onboarding (Step 2, showing current BMI, target BMI, and healthy weight range for height) and in Progress (`progress.tsx`, showing current & target BMI status).
+  - Created `src/app/guide.tsx` (`/guide`) explaining every tab (Home, Diary, Progress, Food Database & Saved Meals, Settings) and what the user can do in each. First-time onboarding redirects to `/guide` (profile edits continue to `/(tabs)`), and Settings includes an **App Guide** button to revisit it anytime.
+- **Verification:** `npx expo lint` passed (exit code `0`, 0 errors, 0 warnings); `npx tsc --noEmit` passed (exit code `0`); `npm test` passed (`Test Suites: 11 passed, 11 total`, `Tests: 27 passed, 27 total`).
+
+### `2026-12-11` — Show BMI Health Status Pills on Home & Progress Top Cards
+- **Files touched:** [src/app/(tabs)/index.tsx](src/app/(tabs)/index.tsx), [src/app/(tabs)/progress.tsx](src/app/(tabs)/progress.tsx)
+- **What changed:** Added a tappable BMI status pill (`Healthy Weight · BMI X` / `Overweight · BMI X`) under the Home header date (linking to Progress), and added inline BMI status pills inside the `Current Weight` and `Target Weight` cards at the top of Progress.
+- **Verification:** `npx expo lint` passed (exit code `0`, 0 errors, 0 warnings); `npx tsc --noEmit` passed (exit code `0`); `npm test` passed (`Test Suites: 11 passed, 11 total`, `Tests: 27 passed, 27 total`).

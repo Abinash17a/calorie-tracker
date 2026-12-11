@@ -16,6 +16,4 @@ export async function seedFoodServings(db: SQLiteDatabase): Promise<void> {
       serving.weight_g,
     );
   }
-
-  console.log("Food serving sizes seeded successfully.");
 }

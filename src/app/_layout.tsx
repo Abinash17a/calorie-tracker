@@ -1,12 +1,20 @@
 import { Stack } from "expo-router";
 import { SQLiteProvider } from "expo-sqlite";
 import "../../global.css";
-import { initializeDatabase } from "../database/databses";
+import AppErrorBoundary from "../components/common/AppErrorBoundary";
+import AutoBackupManager from "../components/common/AutoBackupManager";
+import { initializeDatabase } from "../database/database";
+import { ThemeProvider } from "../theme/ThemeProvider";
 
 export default function RootLayout() {
   return (
-    <SQLiteProvider databaseName="health.db" onInit={initializeDatabase}>
-      <Stack screenOptions={{ headerShown: false }} />
-    </SQLiteProvider>
+    <AppErrorBoundary>
+      <SQLiteProvider databaseName="health.db" onInit={initializeDatabase}>
+        <ThemeProvider>
+          <AutoBackupManager />
+          <Stack screenOptions={{ headerShown: false }} />
+        </ThemeProvider>
+      </SQLiteProvider>
+    </AppErrorBoundary>
   );
 }

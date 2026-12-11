@@ -13,10 +13,12 @@ import {
     Pressable,
     ScrollView,
     Text,
-    TextInput,
     View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+import MealEntryRow from "../../components/common/MealEntryRow";
+import { SaveMealModal } from "../../components/common/SaveMealModal";
 
 import {
     DailyGoalRepository,
@@ -24,10 +26,13 @@ import {
     type DailyGoal,
 } from "../../database/repositories/daily-goal.repository";
 import { MealRepository } from "../../database/repositories/meal.repository";
+import { SavedMealRepository } from "../../database/repositories/saved-meal.repository";
 import type {
     MealEntry,
     MealType,
 } from "../../features/meals/meal.types";
+import { useAppTheme } from "../../theme/ThemeProvider";
+import { triggerSuccessHaptic } from "../../utils/haptics";
 
 const MEALS: { type: MealType; label: string }[] = [
     { type: "breakfast", label: "Breakfast" },
@@ -49,132 +54,20 @@ function formatDiaryDate(date: Date): string {
     });
 }
 
-// Individual food entry with edit and delete actions
-function DiaryEntryRow({
-    entry,
-    onSave,
-    onDelete,
-}: {
-    entry: MealEntry;
-    onSave: (id: string, quantity: number) => Promise<void>;
-    onDelete: (id: string) => void;
-}) {
-    const [editing, setEditing] = useState(false);
-    const [quantity, setQuantity] = useState(
-        String(entry.quantity_g)
-    );
-    const [saving, setSaving] = useState(false);
-
-    const handleSave = async () => {
-        const parsedQuantity = Number(quantity);
-
-        if (
-            !Number.isFinite(parsedQuantity) ||
-            parsedQuantity <= 0 ||
-            parsedQuantity > 10000
-        ) {
-            Alert.alert(
-                "Invalid quantity",
-                "Enter a quantity between 1 and 10,000 grams."
-            );
-            return;
-        }
-
-        try {
-            setSaving(true);
-            await onSave(entry.id, parsedQuantity);
-            setEditing(false);
-        } catch (error) {
-            console.error("Quantity update failed:", error);
-            Alert.alert("Error", "Could not update this food entry.");
-        } finally {
-            setSaving(false);
-        }
-    };
-
-    return (
-        <View className="border-t border-[#E4E9E3] py-3">
-            <View className="flex-row items-center justify-between">
-                <View className="flex-1 pr-3">
-                    <Text className="font-medium text-[#17231C]">
-                        {entry.food_name_snapshot}
-                    </Text>
-
-                    <Text className="mt-1 text-xs text-[#66736A]">
-                        {Math.round(entry.quantity_g)}g
-                    </Text>
-                </View>
-
-                <Text className="font-semibold text-[#17231C]">
-                    {Math.round(entry.calories_snapshot)} kcal
-                </Text>
-            </View>
-
-            {editing ? (
-                <View className="mt-3 flex-row items-center gap-2">
-                    <TextInput
-                        value={quantity}
-                        onChangeText={setQuantity}
-                        keyboardType="decimal-pad"
-                        placeholder="Quantity in grams"
-                        className="flex-1 rounded-xl border border-[#E4E9E3] bg-[#F7F8F5] px-3 py-2 text-[#17231C]"
-                    />
-
-                    <Pressable
-                        disabled={saving}
-                        onPress={handleSave}
-                        className="rounded-xl bg-[#286B4F] px-4 py-3"
-                    >
-                        <Text className="font-semibold text-white">
-                            {saving ? "..." : "Save"}
-                        </Text>
-                    </Pressable>
-
-                    <Pressable
-                        disabled={saving}
-                        onPress={() => {
-                            setQuantity(String(entry.quantity_g));
-                            setEditing(false);
-                        }}
-                        className="rounded-xl bg-[#EFF2ED] px-3 py-3"
-                    >
-                        <Text className="font-semibold text-[#66736A]">
-                            Cancel
-                        </Text>
-                    </Pressable>
-                </View>
-            ) : (
-                <View className="mt-2 flex-row gap-4">
-                    <Pressable
-                        onPress={() => {
-                            setQuantity(String(entry.quantity_g));
-                            setEditing(true);
-                        }}
-                    >
-                        <Text className="text-sm font-semibold text-[#286B4F]">
-                            Edit quantity
-                        </Text>
-                    </Pressable>
-
-                    <Pressable onPress={() => onDelete(entry.id)}>
-                        <Text className="text-sm font-semibold text-[#C65353]">
-                            Delete
-                        </Text>
-                    </Pressable>
-                </View>
-            )}
-        </View>
-    );
-}
-
 export default function DiaryScreen() {
     const db = useSQLiteContext();
+    const { palette } = useAppTheme();
 
     const [selectedDate, setSelectedDate] = useState(new Date());
     const [entries, setEntries] = useState<MealEntry[]>([]);
     const [goal, setGoal] = useState<DailyGoal | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [saveMealTarget, setSaveMealTarget] = useState<{
+        label: string;
+        entries: MealEntry[];
+    } | null>(null);
+    const [savingAsMeal, setSavingAsMeal] = useState(false);
 
     const loadDiary = useCallback(async () => {
         try {
@@ -264,6 +157,75 @@ export default function DiaryScreen() {
         );
     };
 
+    const handleCopyPreviousDay = async (mealType: MealType, label: string) => {
+        try {
+            const prevDay = new Date(selectedDate);
+            prevDay.setDate(prevDay.getDate() - 1);
+
+            const mealRepository = new MealRepository(db);
+            const copied = await mealRepository.copyMealSlotFromDate(
+                prevDay,
+                selectedDate,
+                mealType
+            );
+
+            if (copied === 0) {
+                Alert.alert(
+                    "Nothing to copy",
+                    `No entries were logged for the previous day's ${label}.`
+                );
+                return;
+            }
+
+            await triggerSuccessHaptic();
+            await loadDiary();
+        } catch (err) {
+            Alert.alert(
+                "Copy failed",
+                err instanceof Error ? err.message : "Could not copy meal."
+            );
+        }
+    };
+
+    const handleConfirmSaveAsMeal = async (mealName: string) => {
+        if (!saveMealTarget || savingAsMeal) return;
+
+        const validItems = saveMealTarget.entries
+            .filter((e) => Boolean(e.food_id))
+            .map((e) => ({
+                foodId: e.food_id!,
+                quantityGrams: e.quantity_g,
+            }));
+
+        if (validItems.length === 0) {
+            Alert.alert(
+                "Cannot save meal",
+                "These items reference deleted foods and cannot be saved as a template."
+            );
+            setSaveMealTarget(null);
+            return;
+        }
+
+        try {
+            setSavingAsMeal(true);
+            const savedMealRepo = new SavedMealRepository(db);
+            await savedMealRepo.createSavedMeal({
+                name: mealName,
+                items: validItems,
+            });
+            await triggerSuccessHaptic();
+            setSaveMealTarget(null);
+            Alert.alert("Saved Meal Created", `"${mealName}" is ready in Saved Meals.`);
+        } catch (err) {
+            Alert.alert(
+                "Save failed",
+                err instanceof Error ? err.message : "Could not save meal."
+            );
+        } finally {
+            setSavingAsMeal(false);
+        }
+    };
+
     const consumed = entries.reduce(
         (sum, entry) => sum + entry.calories_snapshot,
         0
@@ -286,9 +248,9 @@ export default function DiaryScreen() {
 
     if (loading) {
         return (
-            <SafeAreaView className="flex-1 items-center justify-center bg-[#F7F8F5]">
-                <ActivityIndicator size="large" color="#286B4F" />
-                <Text className="mt-3 text-sm text-[#66736A]">
+            <SafeAreaView className="flex-1 items-center justify-center bg-[#F7F8F5] dark:bg-[#101A15]">
+                <ActivityIndicator size="large" color={palette.primary} />
+                <Text className="mt-3 text-sm text-[#66736A] dark:text-[#A7B5AA]">
                     Loading diary...
                 </Text>
             </SafeAreaView>
@@ -297,7 +259,7 @@ export default function DiaryScreen() {
 
     return (
         <SafeAreaView
-            className="flex-1 bg-[#F7F8F5]"
+            className="flex-1 bg-[#F7F8F5] dark:bg-[#101A15]"
             edges={["top"]}
         >
             <ScrollView
@@ -306,28 +268,28 @@ export default function DiaryScreen() {
             >
                 {/* Header */}
                 <View className="mb-6">
-                    <Text className="text-sm text-[#66736A]">
+                    <Text className="text-sm text-[#66736A] dark:text-[#A7B5AA]">
                         YOUR FOOD JOURNAL
                     </Text>
 
-                    <Text className="mt-1 text-2xl font-bold text-[#17231C]">
+                    <Text className="mt-1 text-2xl font-bold text-[#17231C] dark:text-[#F1F5F2]">
                         Food Diary
                     </Text>
                 </View>
 
                 {/* Date navigation */}
-                <View className="mb-5 flex-row items-center justify-between rounded-2xl bg-white p-4">
+                <View className="mb-5 flex-row items-center justify-between rounded-2xl bg-white dark:bg-[#18251E] p-4">
                     <Pressable
                         onPress={() => changeDate(-1)}
-                        className="rounded-xl bg-[#EFF2ED] p-3"
+                        className="rounded-xl bg-[#EFF2ED] dark:bg-[#223128] p-3"
                     >
-                        <ChevronLeft size={20} color="#286B4F" />
+                        <ChevronLeft size={20} color={palette.primary} />
                     </Pressable>
 
                     <View className="flex-1 items-center px-2">
-                        <CalendarDays size={20} color="#286B4F" />
+                        <CalendarDays size={20} color={palette.primary} />
 
-                        <Text className="mt-2 text-center font-semibold text-[#17231C]">
+                        <Text className="mt-2 text-center font-semibold text-[#17231C] dark:text-[#F1F5F2]">
                             {formatDiaryDate(selectedDate)}
                         </Text>
                     </View>
@@ -335,38 +297,38 @@ export default function DiaryScreen() {
                     <Pressable
                         disabled={isFutureDate}
                         onPress={() => changeDate(1)}
-                        className="rounded-xl bg-[#EFF2ED] p-3"
+                        className="rounded-xl bg-[#EFF2ED] dark:bg-[#223128] p-3"
                     >
                         <ChevronRight
                             size={20}
-                            color={isFutureDate ? "#CDD6CE" : "#286B4F"}
+                            color={isFutureDate ? palette.borderStrong : palette.primary}
                         />
                     </Pressable>
                 </View>
 
                 {error ? (
-                    <Text className="mb-4 text-sm text-[#C65353]">
+                    <Text className="mb-4 text-sm text-[#C65353] dark:text-[#EF8585]">
                         {error}
                     </Text>
                 ) : null}
 
                 {/* Daily summary */}
-                <View className="mb-5 rounded-2xl bg-white p-5">
-                    <Text className="text-base font-bold text-[#17231C]">
+                <View className="mb-5 rounded-2xl bg-white dark:bg-[#18251E] p-5">
+                    <Text className="text-base font-bold text-[#17231C] dark:text-[#F1F5F2]">
                         Daily Summary
                     </Text>
 
-                    <Text className="mt-3 text-3xl font-bold text-[#286B4F]">
+                    <Text className="mt-3 text-3xl font-bold text-[#286B4F] dark:text-[#7BC49A]">
                         {Math.round(consumed).toLocaleString("en-IN")} kcal
                     </Text>
 
-                    <Text className="mt-1 text-xs text-[#66736A]">
+                    <Text className="mt-1 text-xs text-[#66736A] dark:text-[#A7B5AA]">
                         {goal
                             ? `of ${goal.calorie_target.toLocaleString("en-IN")} kcal`
                             : "No calorie target available"}
                     </Text>
 
-                    <View className="my-4 h-2 overflow-hidden rounded-full bg-[#E4E9E3]">
+                    <View className="my-4 h-2 overflow-hidden rounded-full bg-[#E4E9E3] dark:bg-[#2A3A30]">
                         <View
                             className="h-full rounded-full bg-[#286B4F]"
                             style={{
@@ -388,7 +350,7 @@ export default function DiaryScreen() {
                             { label: "Fat", value: fat, color: "#C47B91" },
                         ].map((macro) => (
                             <View key={macro.label}>
-                                <Text className="text-xs text-[#66736A]">
+                                <Text className="text-xs text-[#66736A] dark:text-[#A7B5AA]">
                                     {macro.label}
                                 </Text>
 
@@ -404,7 +366,7 @@ export default function DiaryScreen() {
                 </View>
 
                 {/* Meal sections */}
-                <Text className="mb-3 text-lg font-bold text-[#17231C]">
+                <Text className="mb-3 text-lg font-bold text-[#17231C] dark:text-[#F1F5F2]">
                     Meals
                 </Text>
 
@@ -421,25 +383,40 @@ export default function DiaryScreen() {
                     return (
                         <View
                             key={meal.type}
-                            className="mb-4 rounded-2xl bg-white p-4"
+                            className="mb-4 rounded-2xl bg-white dark:bg-[#18251E] p-4 dark:bg-[#18251E]"
                         >
                             <View className="mb-3 flex-row items-center justify-between">
-                                <Text className="font-bold text-[#17231C]">
+                                <Text className="font-bold text-[#17231C] dark:text-[#F1F5F2]">
                                     {meal.label}
                                 </Text>
 
-                                <Text className="text-xs text-[#66736A]">
+                                <Text className="text-xs text-[#66736A] dark:text-[#A7B5AA]">
                                     {Math.round(mealCalories)} kcal
                                 </Text>
                             </View>
 
                             {mealEntries.length === 0 ? (
-                                <Text className="py-2 text-sm text-[#929C94]">
-                                    Nothing logged yet
-                                </Text>
+                                <View className="flex-row items-center justify-between py-2">
+                                    <Text className="text-sm text-[#929C94] dark:text-[#77877B]">
+                                        Nothing logged yet
+                                    </Text>
+                                    <Pressable
+                                        onPress={() =>
+                                            handleCopyPreviousDay(
+                                                meal.type,
+                                                meal.label
+                                            )
+                                        }
+                                        className="rounded-lg bg-[#EFF2ED] dark:bg-[#223128] px-2.5 py-1.5 dark:bg-[#223128]"
+                                    >
+                                        <Text className="text-xs font-semibold text-[#286B4F] dark:text-[#7BC49A]">
+                                            Copy previous day
+                                        </Text>
+                                    </Pressable>
+                                </View>
                             ) : (
                                 mealEntries.map((entry) => (
-                                    <DiaryEntryRow
+                                    <MealEntryRow
                                         key={entry.id}
                                         entry={entry}
                                         onSave={handleUpdateQuantity}
@@ -448,23 +425,50 @@ export default function DiaryScreen() {
                                 ))
                             )}
 
-                            <Pressable
-                                onPress={() =>
-                                    router.push({
-                                        pathname: "/food",
-                                        params: { mealType: meal.type },
-                                    })
-                                }
-                                className="mt-2 self-start rounded-xl bg-[#E8F2EC] px-3 py-2"
-                            >
-                                <Text className="font-semibold text-[#286B4F]">
-                                    + Add food
-                                </Text>
-                            </Pressable>
+                            <View className="mt-2 flex-row items-center gap-2">
+                                <Pressable
+                                    onPress={() =>
+                                        router.push({
+                                            pathname: "/food",
+                                            params: { mealType: meal.type },
+                                        })
+                                    }
+                                    className="rounded-xl bg-[#E8F2EC] dark:bg-[#203A2C] px-3 py-2 dark:bg-[#203A2C]"
+                                >
+                                    <Text className="font-semibold text-[#286B4F] dark:text-[#7BC49A]">
+                                        + Add food
+                                    </Text>
+                                </Pressable>
+
+                                {mealEntries.length > 0 && (
+                                    <Pressable
+                                        onPress={() =>
+                                            setSaveMealTarget({
+                                                label: meal.label,
+                                                entries: mealEntries,
+                                            })
+                                        }
+                                        className="rounded-xl border border-[#E4E9E3] dark:border-[#2A3A30] bg-[#F7F8F5] dark:bg-[#101A15] px-3 py-2 dark:border-[#2A3A30] dark:bg-[#223128]"
+                                    >
+                                        <Text className="text-xs font-semibold text-[#66736A] dark:text-[#A7B5AA]">
+                                            Save as meal
+                                        </Text>
+                                    </Pressable>
+                                )}
+                            </View>
                         </View>
                     );
                 })}
             </ScrollView>
+
+            <SaveMealModal
+                visible={saveMealTarget !== null}
+                defaultName={saveMealTarget ? `My ${saveMealTarget.label}` : ""}
+                itemCount={saveMealTarget?.entries.length ?? 0}
+                saving={savingAsMeal}
+                onCancel={() => setSaveMealTarget(null)}
+                onConfirm={handleConfirmSaveAsMeal}
+            />
         </SafeAreaView>
     );
 }

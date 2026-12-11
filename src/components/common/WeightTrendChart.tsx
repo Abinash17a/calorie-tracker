@@ -13,6 +13,7 @@ import Svg, {
 
 import { getLocalDateString } from "../../database/repositories/daily-goal.repository";
 import type { WeightLog } from "../../database/repositories/weight.repository";
+import { useAppTheme } from "../../theme/ThemeProvider";
 
 type Period = "7D" | "30D" | "3M" | "6M" | "ALL";
 
@@ -28,6 +29,7 @@ const PADDING_TOP = 18;
 const PADDING_BOTTOM = 18;
 
 export default function WeightTrendChart({ logs }: Props) {
+  const { palette } = useAppTheme();
   const [period, setPeriod] = useState<Period>("30D");
   const [chartWidth, setChartWidth] = useState(0);
 
@@ -155,18 +157,18 @@ export default function WeightTrendChart({ logs }: Props) {
   const polylinePoints = points.map((p) => `${p.x},${p.y}`).join(" ");
 
   return (
-    <View className="rounded-2xl bg-white p-5">
+    <View className="rounded-2xl bg-white dark:bg-[#18251E] p-5">
       <View className="flex-row items-center justify-between">
-        <Text className="text-lg font-bold text-[#17231C]">Weight Trend</Text>
+        <Text className="text-lg font-bold text-[#17231C] dark:text-[#F1F5F2]">Weight Trend</Text>
 
         {weightChange !== null && (
           <Text
             className={`text-sm font-semibold ${
               weightChange < 0
-                ? "text-[#286B4F]"
+                ? "text-[#286B4F] dark:text-[#7BC49A]"
                 : weightChange > 0
-                  ? "text-[#C65353]"
-                  : "text-[#66736A]"
+                  ? "text-[#C65353] dark:text-[#EF8585]"
+                  : "text-[#66736A] dark:text-[#A7B5AA]"
             }`}
           >
             {weightChange > 0 ? "+" : ""}
@@ -175,7 +177,7 @@ export default function WeightTrendChart({ logs }: Props) {
         )}
       </View>
 
-      <View className="mt-4 flex-row justify-between rounded-xl bg-[#F7F8F5] p-1">
+      <View className="mt-4 flex-row justify-between rounded-xl bg-[#F7F8F5] dark:bg-[#101A15] p-1">
         {PERIODS.map((item) => {
           const selected = period === item;
 
@@ -189,7 +191,7 @@ export default function WeightTrendChart({ logs }: Props) {
             >
               <Text
                 className={`text-xs font-semibold ${
-                  selected ? "text-white" : "text-[#66736A]"
+                  selected ? "text-white" : "text-[#66736A] dark:text-[#A7B5AA]"
                 }`}
               >
                 {item}
@@ -201,10 +203,10 @@ export default function WeightTrendChart({ logs }: Props) {
 
       {chartData.length === 0 ? (
         <View className="h-52 items-center justify-center">
-          <Text className="font-semibold text-[#17231C]">
+          <Text className="font-semibold text-[#17231C] dark:text-[#F1F5F2]">
             No weight data for this period
           </Text>
-          <Text className="mt-2 text-center text-sm text-[#929C94]">
+          <Text className="mt-2 text-center text-sm text-[#929C94] dark:text-[#77877B]">
             Add more weight entries to see your trend.
           </Text>
         </View>
@@ -229,8 +231,8 @@ export default function WeightTrendChart({ logs }: Props) {
                     x2="0"
                     y2="1"
                   >
-                    <Stop offset="0%" stopColor="#286B4F" stopOpacity={0.22} />
-                    <Stop offset="100%" stopColor="#286B4F" stopOpacity={0} />
+                    <Stop offset="0%" stopColor={palette.primary} stopOpacity={0.22} />
+                    <Stop offset="100%" stopColor={palette.primary} stopOpacity={0} />
                   </LinearGradient>
                 </Defs>
 
@@ -241,7 +243,7 @@ export default function WeightTrendChart({ logs }: Props) {
                     y1={tick.y}
                     x2={chartWidth - PADDING_RIGHT}
                     y2={tick.y}
-                    stroke="#E4E9E3"
+                    stroke={palette.border}
                     strokeDasharray="4 4"
                     strokeWidth={1}
                   />
@@ -252,7 +254,7 @@ export default function WeightTrendChart({ logs }: Props) {
                     key={`label-${index}`}
                     x={PADDING_LEFT - 8}
                     y={tick.y + 4}
-                    fill="#929C94"
+                    fill={palette.textTertiary}
                     fontSize={10}
                     textAnchor="end"
                   >
@@ -268,7 +270,7 @@ export default function WeightTrendChart({ logs }: Props) {
                   <Polyline
                     points={polylinePoints}
                     fill="none"
-                    stroke="#286B4F"
+                    stroke={palette.primary}
                     strokeWidth={3}
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -281,8 +283,8 @@ export default function WeightTrendChart({ logs }: Props) {
                     cx={point.x}
                     cy={point.y}
                     r={4.5}
-                    fill="#FFFFFF"
-                    stroke="#286B4F"
+                    fill={palette.surface}
+                    stroke={palette.primary}
                     strokeWidth={2.5}
                   />
                 ))}
@@ -291,14 +293,14 @@ export default function WeightTrendChart({ logs }: Props) {
           </View>
 
           <View className="mt-2 flex-row justify-between pl-[42px] pr-[14px]">
-            <Text className="text-xs text-[#929C94]">
+            <Text className="text-xs text-[#929C94] dark:text-[#77877B]">
               {new Date(chartData[0].date).toLocaleDateString("en-IN", {
                 day: "numeric",
                 month: "short",
               })}
             </Text>
 
-            <Text className="text-xs text-[#929C94]">
+            <Text className="text-xs text-[#929C94] dark:text-[#77877B]">
               {new Date(
                 chartData[chartData.length - 1].date,
               ).toLocaleDateString("en-IN", {
@@ -309,7 +311,7 @@ export default function WeightTrendChart({ logs }: Props) {
           </View>
 
           {weightChange !== null && (
-            <Text className="mt-3 text-xs text-[#66736A]">
+            <Text className="mt-3 text-xs text-[#66736A] dark:text-[#A7B5AA]">
               {weightChange < 0
                 ? `${Math.abs(weightChange).toFixed(1)} kg lost`
                 : weightChange > 0

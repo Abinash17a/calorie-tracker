@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 import { INITIAL_FOODS } from "./foods.seed";
 
-const SEED_VERSION = "food_seed_v1";
+const SEED_VERSION = "food_seed_v3";
 
 export async function seedFoods(db: SQLiteDatabase): Promise<void> {
   const existing = await db.getFirstAsync<{ setting_value: string }>(
@@ -10,25 +10,35 @@ export async function seedFoods(db: SQLiteDatabase): Promise<void> {
   );
 
   if (existing) {
-    console.log("Food database already seeded.");
     return;
   }
-  console.log("Food seed data:", INITIAL_FOODS);
-  console.log("Is array:", Array.isArray(INITIAL_FOODS));
 
   if (!Array.isArray(INITIAL_FOODS)) {
     throw new Error("INITIAL_FOODS is not a valid array");
   }
 
+  const now = new Date().toISOString();
+
   await db.withTransactionAsync(async () => {
     for (const food of INITIAL_FOODS) {
       await db.runAsync(
-        `INSERT OR IGNORE INTO foods (
+        `INSERT INTO foods (
           id, name, category, preparation_type,
           calories, protein, carbs, fat,
           data_source, is_custom, is_favorite,
           created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          name = excluded.name,
+          category = excluded.category,
+          preparation_type = excluded.preparation_type,
+          calories = excluded.calories,
+          protein = excluded.protein,
+          carbs = excluded.carbs,
+          fat = excluded.fat,
+          data_source = excluded.data_source,
+          updated_at = excluded.updated_at
+        WHERE foods.is_custom = 0`,
         food.id,
         food.name,
         food.category,
@@ -37,21 +47,19 @@ export async function seedFoods(db: SQLiteDatabase): Promise<void> {
         food.protein,
         food.carbs,
         food.fat,
-        "development-estimate",
+        "ifct-usda",
         0,
         0,
-        new Date().toISOString(),
-        new Date().toISOString(),
+        now,
+        now,
       );
     }
 
     await db.runAsync(
-      `INSERT INTO app_settings (setting_key, setting_value)
+      `INSERT OR REPLACE INTO app_settings (setting_key, setting_value)
        VALUES (?, ?)`,
       SEED_VERSION,
       "completed",
     );
   });
-
-  console.log(`Food database seeded: ${INITIAL_FOODS.length} foods`);
 }
